@@ -1,0 +1,3 @@
+# Les certificats des kubelets de kind sont auto-signés. À retirer sur un cluster managé.
+args:
+  - --kubelet-insecure-tls

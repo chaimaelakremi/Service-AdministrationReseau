@@ -1,0 +1,47 @@
+{{- range $name, $svc := .Values.services }}
+{{- $labels := dict "root" $ "name" $name }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "crm.labels" $labels | nindent 4 }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "crm.labels" $labels | nindent 4 }}
+data:
+  OTLP_TRACES_ENDPOINT: {{ $.Values.otlpTracesEndpoint | quote }}
+  {{- if $svc.database }}
+  DB_HOST: {{ printf "postgres-%s.%s.svc.cluster.local" $svc.database $.Values.namespaces.data | quote }}
+  DB_NAME: {{ $svc.database | quote }}
+  {{- end }}
+  {{- range $key, $value := $svc.env }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "crm.labels" $labels | nindent 4 }}
+spec:
+  # Sélectionne stable et canary : c'est Istio, pas Kubernetes, qui répartit entre les deux.
+  selector:
+    app: {{ $name }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+{{ include "crm.deployment" (dict "root" $ "name" $name "svc" $svc "track" "stable" "tag" $svc.tag "version" $svc.version) }}
+{{- with $svc.autoscaling }}
+---
+{{ include "crm.hpa" (dict "root" $ "name" $name "workload" $name "min" .minReplicas "max" .maxReplicas "targetCPU" .targetCPU) }}
+{{- end }}
+{{- end }}

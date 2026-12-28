@@ -1,0 +1,161 @@
+{{- $labels := dict "root" . "app" "kafka" }}
+{{- with .Values.kafka }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka
+  labels:
+    {{- include "data.labels" $labels | nindent 4 }}
+spec:
+  selector:
+    app: kafka
+  ports:
+    - name: tcp-kafka
+      port: 9092
+      targetPort: tcp-kafka
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka-headless
+  labels:
+    {{- include "data.labels" $labels | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    app: kafka
+  ports:
+    - name: tcp-kafka
+      port: 9092
+      targetPort: tcp-kafka
+---
+# Création des sujets, lancée en tâche de fond au démarrage du broker (idempotente).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kafka-topics
+  labels:
+    {{- include "data.labels" $labels | nindent 4 }}
+data:
+  create-topics.sh: |
+    export KAFKA_HEAP_OPTS="-Xmx96m"
+    create() {
+      until /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:19092 \
+        --create --if-not-exists --topic "$1" --partitions "$2" --replication-factor 1; do
+        sleep 5
+      done
+    }
+    {{- range .topics }}
+    create {{ .name }} {{ .partitions }}
+    {{- end }}
+---
+# Broker unique en mode KRaft (sans ZooKeeper).
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: kafka
+  labels:
+    {{- include "data.labels" $labels | nindent 4 }}
+spec:
+  serviceName: kafka-headless
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kafka
+  template:
+    metadata:
+      labels:
+        {{- include "data.labels" $labels | nindent 8 }}
+      annotations:
+        checksum/topics: {{ toJson .topics | sha256sum | quote }}
+    spec:
+      # Indispensable : Kubernetes injecterait KAFKA_PORT=tcp://…, que l'image lirait comme une option.
+      enableServiceLinks: false
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: kafka
+          image: {{ .image }}
+          env:
+            - name: CLUSTER_ID
+              value: Y3JtLWthZmthLWtyYWZ0MQ
+            - name: KAFKA_NODE_ID
+              value: "1"
+            - name: KAFKA_PROCESS_ROLES
+              value: broker,controller
+            - name: KAFKA_CONTROLLER_QUORUM_VOTERS
+              value: 1@localhost:9093
+            # INTERNAL : microservices, via le mesh. LOCAL et CONTROLLER : internes au conteneur.
+            - name: KAFKA_LISTENERS
+              value: INTERNAL://:9092,LOCAL://localhost:19092,CONTROLLER://localhost:9093
+            - name: KAFKA_ADVERTISED_LISTENERS
+              value: INTERNAL://kafka.{{ $.Release.Namespace }}.svc.cluster.local:9092,LOCAL://localhost:19092
+            - name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
+              value: INTERNAL:PLAINTEXT,LOCAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+            - name: KAFKA_INTER_BROKER_LISTENER_NAME
+              value: LOCAL
+            - name: KAFKA_CONTROLLER_LISTENER_NAMES
+              value: CONTROLLER
+            - name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR
+              value: "1"
+            - name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR
+              value: "1"
+            - name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR
+              value: "1"
+            - name: KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS
+              value: "0"
+            - name: KAFKA_LOG_RETENTION_HOURS
+              value: "72"
+            - name: KAFKA_LOG_DIRS
+              value: /var/lib/kafka/data/kraft
+            - name: KAFKA_HEAP_OPTS
+              value: -Xms{{ .heap }} -Xmx{{ .heap }}
+          ports:
+            - name: tcp-kafka
+              containerPort: 9092
+          lifecycle:
+            postStart:
+              exec:
+                command: [bash, -c, "bash /scripts/create-topics.sh > /tmp/create-topics.log 2>&1 &"]
+          startupProbe:
+            exec:
+              command: &ready [bash, -c, "</dev/tcp/127.0.0.1/9092"]
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            exec:
+              command: *ready
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: *ready
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            {{- toYaml .resources | nindent 12 }}
+          securityContext:
+            runAsUser: 1000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/kafka/data
+            - name: scripts
+              mountPath: /scripts
+      volumes:
+        - name: scripts
+          configMap:
+            name: kafka-topics
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: {{ .storage }}
+---
+{{ include "data.accessPolicy" (dict "root" $ "app" "kafka" "clients" .clients "port" 9092) }}
+{{- end }}

@@ -1,0 +1,172 @@
+{{- $data := .Values.dataNamespace }}
+# Configuration commune des sidecars Dapr.
+apiVersion: dapr.io/v1alpha1
+kind: Configuration
+metadata:
+  name: crm
+spec:
+  tracing:
+    samplingRate: "1"
+    otel:
+      endpointAddress: {{ .Values.tracingEndpoint | quote }}
+      isSecure: false
+      protocol: grpc
+  metrics:
+    enabled: true
+---
+# Flux d'événements métier : Kafka. Changer de courtier se fait ici, sans toucher au code.
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: crm-events
+spec:
+  type: pubsub.kafka
+  version: v1
+  metadata:
+    - name: brokers
+      value: kafka.{{ $data }}.svc.cluster.local:9092
+    - name: authType
+      value: none
+    - name: initialOffset
+      value: oldest
+scopes:
+  {{- toYaml .Values.scopes.events | nindent 2 }}
+---
+# File de tâches : RabbitMQ. Chaque envoi est confié à un seul travailleur.
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: crm-tasks
+spec:
+  type: pubsub.rabbitmq
+  version: v1
+  metadata:
+    - name: connectionString
+      secretKeyRef:
+        name: rabbitmq
+        key: connectionString
+    - name: durable
+      value: "true"
+    - name: deletedWhenUnused
+      value: "false"
+    - name: deliveryMode
+      value: "2"
+    - name: requeueInFailure
+      value: "false"
+    - name: prefetchCount
+      value: "10"
+auth:
+  secretStore: kubernetes
+scopes:
+  {{- toYaml .Values.scopes.tasks | nindent 2 }}
+---
+# Cache distribué et state store : Redis.
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: crm-state
+spec:
+  type: state.redis
+  version: v1
+  metadata:
+    - name: redisHost
+      value: redis.{{ $data }}.svc.cluster.local:6379
+    - name: redisPassword
+      secretKeyRef:
+        name: redis
+        key: password
+auth:
+  secretStore: kubernetes
+scopes:
+  {{- toYaml .Values.scopes.state | nindent 2 }}
+{{- range $consumer := .Values.eventConsumers }}
+{{- range $topic := $.Values.eventTopics }}
+---
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: {{ $consumer }}-{{ $topic }}
+spec:
+  pubsubname: crm-events
+  topic: {{ $topic }}
+  routes:
+    default: /events/business
+  deadLetterTopic: crm-dead-letter
+scopes:
+  - {{ $consumer }}
+{{- end }}
+{{- end }}
+---
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: notification-tasks
+spec:
+  pubsubname: crm-tasks
+  topic: notification-tasks
+  routes:
+    default: /tasks/send
+  deadLetterTopic: notification-tasks-dead
+scopes:
+  - notification-service
+---
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: notification-tasks-dead
+spec:
+  pubsubname: crm-tasks
+  topic: notification-tasks-dead
+  routes:
+    default: /tasks/dead
+scopes:
+  - notification-service
+---
+# Reprises espacées avant d'envoyer un message en file des messages morts.
+apiVersion: dapr.io/v1alpha1
+kind: Resiliency
+metadata:
+  name: crm
+spec:
+  policies:
+    retries:
+      message-retry:
+        policy: exponential
+        maxInterval: 15s
+        maxRetries: 6
+  targets:
+    components:
+      crm-events:
+        inbound:
+          retry: message-retry
+      crm-tasks:
+        inbound:
+          retry: message-retry
+scopes:
+  {{- toYaml .Values.eventConsumers | nindent 2 }}
+---
+# Dapr lit les secrets de ses composants avec le compte de service du Pod.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: dapr-component-secrets
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [rabbitmq, redis]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dapr-component-secrets
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: dapr-component-secrets
+subjects:
+  {{- range concat .Values.scopes.tasks .Values.scopes.state | uniq }}
+  - kind: ServiceAccount
+    name: {{ . }}
+    namespace: {{ $.Release.Namespace }}
+  {{- end }}

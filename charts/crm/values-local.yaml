@@ -1,0 +1,18 @@
+# Poste de travail : un réplica au repos, l'autoscaler ajoute les autres sous charge.
+services:
+  customer-service:
+    autoscaling:
+      minReplicas: 1
+      maxReplicas: 5
+  opportunity-service:
+    autoscaling:
+      minReplicas: 1
+      maxReplicas: 4
+  notification-service:
+    autoscaling:
+      minReplicas: 1
+      maxReplicas: 3
+  analytics-service:
+    autoscaling:
+      minReplicas: 1
+      maxReplicas: 3

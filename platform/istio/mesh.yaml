@@ -1,0 +1,99 @@
+# mTLS obligatoire dans tout le mesh : un appel en clair vers un Pod du mesh est refusé.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: istio-system
+spec:
+  mtls:
+    mode: STRICT
+---
+# Traces de tout le mesh vers Jaeger. 100 % convient à une démo ; viser 1 à 5 % en production.
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata:
+  name: mesh-default
+  namespace: istio-system
+spec:
+  tracing:
+    - providers:
+        - name: jaeger
+      randomSamplingPercentage: 100
+---
+# Point d'entrée unique de la plateforme.
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: crm-gateway
+  namespace: istio-ingress
+spec:
+  selector:
+    istio: ingressgateway
+  servers:
+    - port:
+        number: 80
+        name: http
+        protocol: HTTP
+      hosts:
+        - "*"
+---
+# Outils d'exploitation, chacun sur son sous-domaine de localhost.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: grafana
+  namespace: observability
+spec:
+  hosts: [grafana.localhost]
+  gateways: [istio-ingress/crm-gateway]
+  http:
+    - route:
+        - destination:
+            host: grafana.observability.svc.cluster.local
+            port:
+              number: 80
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: prometheus
+  namespace: observability
+spec:
+  hosts: [prometheus.localhost]
+  gateways: [istio-ingress/crm-gateway]
+  http:
+    - route:
+        - destination:
+            host: kps-prometheus.observability.svc.cluster.local
+            port:
+              number: 9090
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: jaeger
+  namespace: observability
+spec:
+  hosts: [jaeger.localhost]
+  gateways: [istio-ingress/crm-gateway]
+  http:
+    - route:
+        - destination:
+            host: jaeger.observability.svc.cluster.local
+            port:
+              number: 16686
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: kiali
+  namespace: istio-system
+spec:
+  hosts: [kiali.localhost]
+  gateways: [istio-ingress/crm-gateway]
+  http:
+    - route:
+        - destination:
+            host: kiali.istio-system.svc.cluster.local
+            port:
+              number: 20001

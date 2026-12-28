@@ -1,0 +1,103 @@
+{{- $labels := dict "root" . "app" "rabbitmq" }}
+{{- with .Values.rabbitmq }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq
+  labels:
+    {{- include "data.labels" $labels | nindent 4 }}
+spec:
+  selector:
+    app: rabbitmq
+  ports:
+    - name: tcp-amqp
+      port: 5672
+      targetPort: tcp-amqp
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq-headless
+  labels:
+    {{- include "data.labels" $labels | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    app: rabbitmq
+  ports:
+    - name: tcp-amqp
+      port: 5672
+      targetPort: tcp-amqp
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: rabbitmq
+  labels:
+    {{- include "data.labels" $labels | nindent 4 }}
+spec:
+  serviceName: rabbitmq-headless
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rabbitmq
+  template:
+    metadata:
+      labels:
+        {{- include "data.labels" $labels | nindent 8 }}
+      annotations:
+        # Prometheus est hors du mesh : il lit ce port en clair, les autres exigent mTLS.
+        traffic.sidecar.istio.io/excludeInboundPorts: "15692"
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: rabbitmq
+          image: {{ .image }}
+          env:
+            - name: RABBITMQ_DEFAULT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: rabbitmq
+                  key: username
+            - name: RABBITMQ_DEFAULT_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: rabbitmq
+                  key: password
+          ports:
+            - name: tcp-amqp
+              containerPort: 5672
+            - name: http-metrics
+              containerPort: 15692
+          startupProbe:
+            exec:
+              command: [rabbitmq-diagnostics, -q, check_running]
+            periodSeconds: 10
+            timeoutSeconds: 15
+            failureThreshold: 20
+          readinessProbe:
+            exec:
+              command: [rabbitmq-diagnostics, -q, check_running]
+            periodSeconds: 30
+            timeoutSeconds: 15
+          livenessProbe:
+            exec:
+              command: [rabbitmq-diagnostics, -q, ping]
+            periodSeconds: 60
+            timeoutSeconds: 20
+          resources:
+            {{- toYaml .resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/rabbitmq
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: {{ .storage }}
+---
+{{ include "data.accessPolicy" (dict "root" $ "app" "rabbitmq" "clients" .clients "port" 5672) }}
+{{- end }}

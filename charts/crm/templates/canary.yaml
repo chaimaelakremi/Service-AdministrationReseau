@@ -1,0 +1,8 @@
+{{- with .Values.canary }}
+{{- if .enabled }}
+{{- $svc := index $.Values.services .service }}
+{{ include "crm.deployment" (dict "root" $ "name" .service "svc" $svc "track" "canary" "tag" .tag "version" .version) }}
+---
+{{ include "crm.hpa" (dict "root" $ "name" .service "workload" (printf "%s-canary" .service) "min" 1 "max" .maxReplicas "targetCPU" $svc.autoscaling.targetCPU) }}
+{{- end }}
+{{- end }}

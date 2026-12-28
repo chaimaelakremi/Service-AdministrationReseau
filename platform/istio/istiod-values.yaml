@@ -1,0 +1,26 @@
+meshConfig:
+  enableTracing: true
+  extensionProviders:
+    - name: jaeger
+      opentelemetry:
+        service: jaeger.observability.svc.cluster.local
+        port: 4317
+  defaultConfig:
+    # Dapr et l'application ont besoin du réseau dès leur démarrage : Envoy doit être prêt avant eux.
+    holdApplicationUntilProxyStarts: true
+
+autoscaleEnabled: false
+resources:
+  requests:
+    cpu: 50m
+    memory: 256Mi
+
+global:
+  proxy:
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi
+      limits:
+        cpu: "1"
+        memory: 256Mi

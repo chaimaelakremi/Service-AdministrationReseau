@@ -1,0 +1,104 @@
+{{- $labels := dict "root" . "app" "mailpit" }}
+{{- with .Values.mailpit }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: mailpit
+  labels:
+    {{- include "data.labels" $labels | nindent 4 }}
+spec:
+  selector:
+    app: mailpit
+  ports:
+    - name: tcp-smtp
+      port: 1025
+      targetPort: tcp-smtp
+    - name: http-ui
+      port: 8025
+      targetPort: http-ui
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mailpit
+  labels:
+    {{- include "data.labels" $labels | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mailpit
+  template:
+    metadata:
+      labels:
+        {{- include "data.labels" $labels | nindent 8 }}
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: mailpit
+          image: {{ .image }}
+          # Sans cette option, Mailpit cherche le nom de chaque client avant de lui répondre : la requête
+          # DNS sort du cluster et, sans connexion internet fiable, tous les envois expirent.
+          args: [--smtp-disable-rdns]
+          ports:
+            - name: tcp-smtp
+              containerPort: 1025
+            - name: http-ui
+              containerPort: 8025
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http-ui
+          resources:
+            {{- toYaml .resources | nindent 12 }}
+          securityContext:
+            runAsUser: 10001
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+{{ include "data.accessPolicy" (dict "root" $ "app" "mailpit" "clients" .clients "port" 1025) }}
+---
+# L'interface de lecture des e-mails est ouverte à la passerelle, et à elle seule.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: mailpit-ui
+  labels:
+    {{- include "data.labels" $labels | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app: mailpit
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            namespaces: [{{ $.Values.ingressNamespace }}]
+      to:
+        - operation:
+            ports: ["8025"]
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: mailpit
+  labels:
+    {{- include "data.labels" $labels | nindent 4 }}
+spec:
+  hosts: [{{ .host }}]
+  gateways: [{{ $.Values.ingressNamespace }}/crm-gateway]
+  http:
+    - route:
+        - destination:
+            host: mailpit.{{ $.Release.Namespace }}.svc.cluster.local
+            port:
+              number: 8025
+{{- end }}

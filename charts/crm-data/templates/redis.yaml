@@ -1,0 +1,106 @@
+{{- $labels := dict "root" . "app" "redis" }}
+{{- with .Values.redis }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  labels:
+    {{- include "data.labels" $labels | nindent 4 }}
+spec:
+  selector:
+    app: redis
+  ports:
+    - name: tcp-redis
+      port: 6379
+      targetPort: tcp-redis
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-headless
+  labels:
+    {{- include "data.labels" $labels | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    app: redis
+  ports:
+    - name: tcp-redis
+      port: 6379
+      targetPort: tcp-redis
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis
+  labels:
+    {{- include "data.labels" $labels | nindent 4 }}
+spec:
+  serviceName: redis-headless
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redis
+  template:
+    metadata:
+      labels:
+        {{- include "data.labels" $labels | nindent 8 }}
+    spec:
+      enableServiceLinks: false
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: redis
+          image: {{ .image }}
+          # volatile-lru : sous pression mémoire, seules les entrées à durée limitée (le cache) partent.
+          command:
+            - sh
+            - -c
+            - >-
+              exec redis-server --dir /data --appendonly yes
+              --maxmemory {{ .maxmemory }} --maxmemory-policy volatile-lru
+              --requirepass "$REDISCLI_AUTH"
+          env:
+            # redis-cli lit aussi cette variable : les sondes n'exposent pas le mot de passe.
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: redis
+                  key: password
+          ports:
+            - name: tcp-redis
+              containerPort: 6379
+          readinessProbe:
+            exec:
+              command: &ping [sh, -c, "redis-cli ping | grep -q PONG"]
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            exec:
+              command: *ping
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .resources | nindent 12 }}
+          securityContext:
+            runAsUser: 999
+            runAsGroup: 1000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: {{ .storage }}
+---
+{{ include "data.accessPolicy" (dict "root" $ "app" "redis" "clients" .clients "port" 6379) }}
+{{- end }}

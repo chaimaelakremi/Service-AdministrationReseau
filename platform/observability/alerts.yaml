@@ -1,0 +1,41 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: crm-alerts
+spec:
+  groups:
+    - name: crm
+      rules:
+        - alert: CrmErreursElevees
+          expr: |
+            sum by (destination_service_name) (rate(istio_requests_total{reporter="destination", destination_workload_namespace="crm", response_code=~"5.."}[5m]))
+              / sum by (destination_service_name) (rate(istio_requests_total{reporter="destination", destination_workload_namespace="crm"}[5m])) > 0.05
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Plus de 5 % d'erreurs sur {{ $labels.destination_service_name }}"
+        - alert: CrmLatenceElevee
+          expr: |
+            histogram_quantile(0.95, sum by (le, destination_service_name) (rate(istio_request_duration_milliseconds_bucket{reporter="destination", destination_workload_namespace="crm"}[5m]))) > 1000
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "p95 supérieur à 1 s sur {{ $labels.destination_service_name }}"
+        - alert: CrmEvenementsBloques
+          expr: max by (service) (crm_outbox_pending) > 100
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Les événements de {{ $labels.service }} ne partent plus vers Kafka"
+        - alert: CrmAutoscalerAuMaximum
+          expr: |
+            kube_horizontalpodautoscaler_status_current_replicas{namespace="crm"}
+              >= kube_horizontalpodautoscaler_spec_max_replicas{namespace="crm"}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.horizontalpodautoscaler }} est à son nombre maximal de réplicas"

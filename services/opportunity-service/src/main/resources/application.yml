@@ -1,0 +1,63 @@
+server:
+  port: 8080
+  shutdown: graceful
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: opportunity-service
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:opportunities}
+    username: ${DB_USER:opportunities}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 8
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  threads:
+    virtual:
+      enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+crm:
+  version: ${APP_VERSION:dev}
+  dapr:
+    url: http://localhost:${DAPR_HTTP_PORT:3500}
+    pubsub: ${DAPR_PUBSUB:crm-events}
+    topic: ${EVENTS_TOPIC:opportunity-events}
+  customer-service:
+    url: ${CUSTOMER_SERVICE_URL:http://localhost:8081}
+  outbox:
+    poll-interval-ms: ${OUTBOX_POLL_INTERVAL_MS:500}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+  tracing:
+    sampling:
+      probability: ${TRACE_SAMPLING:1.0}
+  otlp:
+    tracing:
+      endpoint: ${OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+  observations:
+    enable:
+      # Le relais de l'outbox tourne en continu : ses traces noieraient celles des requêtes.
+      tasks.scheduled.execution: false
+
+springdoc:
+  api-docs:
+    path: /docs/opportunities/openapi
+  swagger-ui:
+    path: /docs/opportunities/ui

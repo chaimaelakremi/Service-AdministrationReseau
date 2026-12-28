@@ -1,0 +1,114 @@
+{{- range $db, $config := .Values.databases }}
+{{- $app := printf "postgres-%s" $db }}
+{{- $labels := dict "root" $ "app" $app }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $app }}
+  labels:
+    {{- include "data.labels" $labels | nindent 4 }}
+spec:
+  selector:
+    app: {{ $app }}
+  ports:
+    # Préfixe tcp- : PostgreSQL parle le premier, Istio ne doit pas tenter de deviner le protocole.
+    - name: tcp-postgres
+      port: 5432
+      targetPort: tcp-postgres
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $app }}-headless
+  labels:
+    {{- include "data.labels" $labels | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    app: {{ $app }}
+  ports:
+    - name: tcp-postgres
+      port: 5432
+      targetPort: tcp-postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $app }}
+  labels:
+    {{- include "data.labels" $labels | nindent 4 }}
+spec:
+  serviceName: {{ $app }}-headless
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ $app }}
+  template:
+    metadata:
+      labels:
+        {{- include "data.labels" $labels | nindent 8 }}
+    spec:
+      enableServiceLinks: false
+      securityContext:
+        fsGroup: 70
+      containers:
+        - name: postgres
+          image: {{ $.Values.postgres.image }}
+          env:
+            - name: POSTGRES_DB
+              value: {{ $db }}
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $app }}
+                  key: username
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $app }}
+                  key: password
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - name: tcp-postgres
+              containerPort: 5432
+          startupProbe:
+            exec:
+              command: &ready [pg_isready, -h, 127.0.0.1, -U, {{ $db }}, -d, {{ $db }}]
+            periodSeconds: 3
+            failureThreshold: 40
+          readinessProbe:
+            exec:
+              command: *ready
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            exec:
+              command: *ready
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            {{- toYaml $.Values.postgres.resources | nindent 12 }}
+          securityContext:
+            runAsUser: 70
+            runAsGroup: 70
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: {{ $.Values.postgres.storage }}
+---
+{{ include "data.accessPolicy" (dict "root" $ "app" $app "clients" (list $config.client) "port" 5432) }}
+{{- end }}

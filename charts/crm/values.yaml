@@ -1,0 +1,138 @@
+# Valeurs par défaut, orientées production. values-local.yaml les allège pour un poste de travail.
+image:
+  registry: crm
+  pullPolicy: IfNotPresent
+
+# Noms d'hôte servis par la passerelle. « * » couvre crm.localhost et localhost. Écrit seul,
+# « localhost », sans point, serait complété par Istio en localhost.crm.svc.cluster.local (404).
+# Envoy préfère un nom exact : grafana.localhost, mail.localhost, etc. restent prioritaires.
+hosts:
+  - "*"
+
+namespaces:
+  data: crm-data
+  ingress: istio-ingress
+
+otlpTracesEndpoint: http://jaeger.observability.svc.cluster.local:4318/v1/traces
+
+dapr:
+  logLevel: info
+  resources:
+    cpuRequest: 25m
+    memoryRequest: 48Mi
+    memoryLimit: 256Mi
+
+services:
+  customer-service:
+    tag: 1.0.0
+    version: v1
+    dapr: true
+    database: customers
+    paths: [/api/v1/customers, /docs/customers]
+    probes: &java-probes
+      live: /actuator/health/liveness
+      ready: /actuator/health/readiness
+      # Jusqu'à quatre minutes : la JVM démarre lentement sur un poste chargé.
+      startupSeconds: 240
+    metricsPath: /actuator/prometheus
+    env:
+      EVENTS_TOPIC: customer-events
+      CACHE_TTL_SECONDS: "60"
+    resources: &java-resources
+      requests:
+        cpu: 250m
+        memory: 384Mi
+      limits:
+        cpu: "1"
+        memory: 640Mi
+    autoscaling:
+      minReplicas: 2
+      maxReplicas: 6
+      targetCPU: 60
+
+  opportunity-service:
+    tag: 1.0.0
+    version: v1
+    dapr: true
+    database: opportunities
+    paths: [/api/v1/opportunities, /docs/opportunities]
+    probes: *java-probes
+    metricsPath: /actuator/prometheus
+    env:
+      EVENTS_TOPIC: opportunity-events
+      CUSTOMER_SERVICE_URL: http://customer-service
+    resources: *java-resources
+    autoscaling:
+      minReplicas: 2
+      maxReplicas: 6
+      targetCPU: 60
+
+  notification-service:
+    tag: 1.0.0
+    version: v1
+    dapr: true
+    database: notifications
+    paths: [/api/v1/notifications, /docs/notifications]
+    probes: &python-probes
+      live: /health/live
+      ready: /health/ready
+      startupSeconds: 120
+    metricsPath: /metrics
+    env:
+      SMTP_HOST: mailpit.crm-data.svc.cluster.local
+      SMTP_PORT: "1025"
+    resources: &python-resources
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: "1"
+        memory: 320Mi
+    autoscaling:
+      minReplicas: 2
+      maxReplicas: 5
+      targetCPU: 70
+
+  analytics-service:
+    tag: 1.0.0
+    version: v1
+    dapr: true
+    database: analytics
+    paths: [/api/v1/analytics, /docs/analytics]
+    probes: *python-probes
+    metricsPath: /metrics
+    env: {}
+    resources: *python-resources
+    autoscaling:
+      minReplicas: 2
+      maxReplicas: 5
+      targetCPU: 70
+
+  web-ui:
+    tag: 1.0.0
+    version: v1
+    dapr: false
+    # Reçoit tout ce qu'aucun autre service ne réclame.
+    paths: [/]
+    probes:
+      live: /healthz
+      ready: /healthz
+      startupSeconds: 30
+    env: {}
+    replicas: 1
+    resources:
+      requests:
+        cpu: 10m
+        memory: 16Mi
+      limits:
+        memory: 64Mi
+
+# Déploiement canary d'une nouvelle version d'un service (piloté par « crm canary »).
+canary:
+  enabled: false
+  service: opportunity-service
+  tag: 2.0.0
+  version: v2
+  # Part du trafic, en pourcentage, envoyée à la nouvelle version.
+  weight: 0
+  maxReplicas: 3

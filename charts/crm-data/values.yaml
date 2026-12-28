@@ -1,0 +1,79 @@
+# Namespace des microservices, seuls clients autorisés de cette couche.
+clientNamespace: crm
+ingressNamespace: istio-ingress
+
+# Une base par service. `client` est le seul compte de service admis par la politique Istio.
+databases:
+  customers:
+    client: customer-service
+  opportunities:
+    client: opportunity-service
+  notifications:
+    client: notification-service
+  analytics:
+    client: analytics-service
+
+postgres:
+  image: postgres:17-alpine
+  storage: 1Gi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 96Mi
+    limits:
+      memory: 384Mi
+
+kafka:
+  image: apache/kafka:3.9.1
+  storage: 2Gi
+  heap: 384m
+  # Six partitions : jusqu'à six consommateurs en parallèle par service.
+  topics:
+    - name: customer-events
+      partitions: 6
+    - name: opportunity-events
+      partitions: 6
+    - name: crm-dead-letter
+      partitions: 1
+  clients: [customer-service, opportunity-service, notification-service, analytics-service]
+  resources:
+    requests:
+      cpu: 100m
+      memory: 640Mi
+    limits:
+      memory: 1Gi
+
+rabbitmq:
+  image: rabbitmq:4.1-management-alpine
+  storage: 1Gi
+  clients: [notification-service]
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+    limits:
+      memory: 512Mi
+
+redis:
+  image: redis:7.4-alpine
+  storage: 1Gi
+  maxmemory: 128mb
+  clients: [customer-service, analytics-service]
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      memory: 256Mi
+
+# Boîte de réception de test : reçoit tous les e-mails, n'en envoie aucun à l'extérieur.
+mailpit:
+  image: axllent/mailpit:v1.27
+  host: mail.localhost
+  clients: [notification-service]
+  resources:
+    requests:
+      cpu: 10m
+      memory: 24Mi
+    limits:
+      memory: 128Mi

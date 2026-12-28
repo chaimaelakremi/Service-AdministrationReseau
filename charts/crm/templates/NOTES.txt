@@ -1,0 +1,11 @@
+CRM déployé.
+
+  Application   http://crm.localhost:8080
+  E-mails       http://mail.localhost:8080
+  Grafana       http://grafana.localhost:8080/d/crm-overview
+  Kiali         http://kiali.localhost:8080
+  Jaeger        http://jaeger.localhost:8080
+{{- if .Values.canary.enabled }}
+
+Canary actif : {{ .Values.canary.service }} {{ .Values.canary.tag }} reçoit {{ .Values.canary.weight }} % du trafic.
+{{- end }}

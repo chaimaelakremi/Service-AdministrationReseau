@@ -1,0 +1,56 @@
+{{- $ns := .Release.Namespace }}
+# Moindre privilège : tout est refusé dans le namespace, puis chaque flux légitime est ouvert.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: deny-by-default
+spec: {}
+{{- range $name, $svc := .Values.services }}
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: {{ $name }}-from-gateway
+  labels:
+    {{- include "crm.labels" (dict "root" $ "name" $name) | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app: {{ $name }}
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            namespaces: [{{ $.Values.namespaces.ingress }}]
+      {{- if ne $name "web-ui" }}
+      to:
+        - operation:
+            paths:
+              {{- range $svc.paths }}
+              - {{ . }}
+              - {{ . }}/*
+              {{- end }}
+      {{- end }}
+{{- end }}
+---
+# Seul appel direct autorisé entre microservices, et en lecture seule.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: customer-service-from-opportunities
+  labels:
+    {{- include "crm.labels" (dict "root" . "name" "customer-service") | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app: customer-service
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/{{ $ns }}/sa/opportunity-service
+      to:
+        - operation:
+            methods: [GET]
+            paths: ["/api/v1/customers/*"]

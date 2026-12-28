@@ -1,0 +1,6 @@
+apiVersion: v2
+name: crm-dapr
+description: "Composants, abonnements et règles de reprise Dapr. À installer avant le chart crm : un sidecar lit sa configuration au démarrage"
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

@@ -1,0 +1,117 @@
+{{- $canary := .Values.canary }}
+{{- $ns := .Release.Namespace }}
+# Routage du trafic entrant. Seuls les chemins publics figurent ici : les points d'entrée
+# internes (/events, /tasks, /actuator, /metrics) ne sont pas joignables depuis l'extérieur.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: crm
+  labels:
+    {{- include "crm.labels" (dict "root" . "name" "crm") | nindent 4 }}
+spec:
+  hosts:
+    {{- toYaml .Values.hosts | nindent 4 }}
+  gateways:
+    - {{ .Values.namespaces.ingress }}/crm-gateway
+  http:
+    {{- if $canary.enabled }}
+    # L'en-tête « x-canary: true » force la nouvelle version, quel que soit le pourcentage.
+    - name: canary-forced
+      match:
+        {{- range (index .Values.services $canary.service).paths }}
+        - uri:
+            prefix: {{ . }}
+          headers:
+            x-canary:
+              exact: "true"
+        {{- end }}
+      timeout: 15s
+      route:
+        - destination:
+            host: {{ $canary.service }}.{{ $ns }}.svc.cluster.local
+            subset: canary
+    {{- end }}
+    {{- range $name, $svc := .Values.services }}
+    {{- if ne $name "web-ui" }}
+    - name: {{ $name }}
+      match:
+        {{- range $svc.paths }}
+        - uri:
+            prefix: {{ . }}
+        {{- end }}
+      timeout: 15s
+      route:
+        {{- if and $canary.enabled (eq $name $canary.service) }}
+        - destination:
+            host: {{ $name }}.{{ $ns }}.svc.cluster.local
+            subset: stable
+          weight: {{ sub 100 (int $canary.weight) }}
+        - destination:
+            host: {{ $name }}.{{ $ns }}.svc.cluster.local
+            subset: canary
+          weight: {{ int $canary.weight }}
+        {{- else }}
+        - destination:
+            host: {{ $name }}.{{ $ns }}.svc.cluster.local
+            subset: stable
+        {{- end }}
+    {{- end }}
+    {{- end }}
+    # Dernière règle : l'interface reçoit tout le reste.
+    - name: web-ui
+      route:
+        - destination:
+            host: web-ui.{{ $ns }}.svc.cluster.local
+            subset: stable
+---
+# Appel synchrone opportunités -> clients : reprises et délai gérés par le mesh.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: customer-service-internal
+  labels:
+    {{- include "crm.labels" (dict "root" . "name" "customer-service") | nindent 4 }}
+spec:
+  hosts:
+    - customer-service.{{ $ns }}.svc.cluster.local
+  gateways:
+    - mesh
+  http:
+    - timeout: 5s
+      retries:
+        attempts: 3
+        perTryTimeout: 1500ms
+        retryOn: gateway-error,connect-failure,refused-stream
+      route:
+        - destination:
+            host: customer-service.{{ $ns }}.svc.cluster.local
+            subset: stable
+{{- range $name, $svc := .Values.services }}
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "crm.labels" (dict "root" $ "name" $name) | nindent 4 }}
+spec:
+  host: {{ $name }}.{{ $ns }}.svc.cluster.local
+  trafficPolicy:
+    loadBalancer:
+      simple: LEAST_REQUEST
+    # Disjoncteur : un Pod qui enchaîne les erreurs est écarté 30 secondes.
+    outlierDetection:
+      consecutive5xxErrors: 10
+      interval: 10s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 50
+  subsets:
+    - name: stable
+      labels:
+        track: stable
+    {{- if and $canary.enabled (eq $name $canary.service) }}
+    - name: canary
+      labels:
+        track: canary
+    {{- end }}
+{{- end }}

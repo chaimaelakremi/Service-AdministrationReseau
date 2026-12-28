@@ -1,0 +1,23 @@
+# Namespace où tournent Kafka, RabbitMQ et Redis.
+dataNamespace: crm-data
+
+tracingEndpoint: jaeger.observability.svc.cluster.local:4317
+
+# Identités Dapr autorisées à utiliser chaque composant.
+scopes:
+  events:
+    - customer-service
+    - opportunity-service
+    # Le canary a sa propre identité Dapr, mais publie sur les mêmes sujets.
+    - opportunity-service-canary
+    - notification-service
+    - analytics-service
+  tasks:
+    - notification-service
+  state:
+    - customer-service
+    - analytics-service
+
+# Services qui consomment les événements métier.
+eventConsumers: [notification-service, analytics-service]
+eventTopics: [customer-events, opportunity-events]

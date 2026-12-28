@@ -1,0 +1,109 @@
+fullnameOverride: kps
+
+alertmanager:
+  enabled: false
+# kind n'expose pas les métriques de ces composants : les surveiller créerait de fausses alertes.
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+nodeExporter:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    retention: 24h
+    scrapeInterval: 15s
+    # Prend en compte les PrometheusRule du projet, même sans l'étiquette du chart.
+    ruleSelectorNilUsesHelmValues: false
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        memory: 1536Mi
+    additionalScrapeConfigs:
+      # Port 15020 : Istio y fusionne les métriques d'Envoy et celles de l'application.
+      # Il est exempté de mTLS, ce qui permet à Prometheus de rester hors du mesh.
+      - job_name: mesh-pods
+        scrape_interval: 10s
+        metrics_path: /stats/prometheus
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names: [crm, crm-data, istio-ingress]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_container_port_name]
+            action: keep
+            regex: http-envoy-prom
+          - source_labels: [__meta_kubernetes_pod_phase]
+            action: drop
+            regex: (Failed|Succeeded)
+          - source_labels: [__meta_kubernetes_pod_ip]
+            target_label: __address__
+            regex: (.+)
+            replacement: $1:15020
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_pod_label_app]
+            target_label: service
+          - source_labels: [__meta_kubernetes_pod_label_version]
+            target_label: version
+      # Métriques des sidecars Dapr et de RabbitMQ, sur des ports exclus de l'interception d'Istio.
+      - job_name: dapr-sidecars
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names: [crm]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_container_port_name]
+            action: keep
+            regex: dapr-metrics
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+      - job_name: rabbitmq
+        metrics_path: /metrics/per-object
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names: [crm-data]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_container_port_name]
+            action: keep
+            regex: http-metrics
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+
+grafana:
+  fullnameOverride: grafana
+  admin:
+    existingSecret: grafana-admin
+    userKey: username
+    passwordKey: password
+  grafana.ini:
+    server:
+      root_url: http://grafana.localhost:8080
+    # Lecture seule sans connexion, pour la démonstration. À désactiver en production.
+    auth.anonymous:
+      enabled: true
+      org_role: Viewer
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+  additionalDataSources:
+    - name: Jaeger
+      type: jaeger
+      uid: jaeger
+      access: proxy
+      url: http://jaeger.observability.svc.cluster.local:16686

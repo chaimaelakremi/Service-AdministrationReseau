@@ -1,0 +1,26 @@
+auth:
+  strategy: anonymous
+deployment:
+  # Accès anonyme : Kiali ne doit pouvoir que lire.
+  view_only_mode: true
+  # Le chart impose « Always » : une coupure du réseau empêcherait Kiali de redémarrer.
+  image_pull_policy: IfNotPresent
+  resources:
+    requests:
+      cpu: 20m
+      memory: 96Mi
+server:
+  web_root: /
+external_services:
+  prometheus:
+    url: http://kps-prometheus.observability.svc.cluster.local:9090
+  grafana:
+    enabled: true
+    internal_url: http://grafana.observability.svc.cluster.local
+    external_url: http://grafana.localhost:8080
+  tracing:
+    enabled: true
+    provider: jaeger
+    use_grpc: false
+    internal_url: http://jaeger.observability.svc.cluster.local:16686
+    external_url: http://jaeger.localhost:8080

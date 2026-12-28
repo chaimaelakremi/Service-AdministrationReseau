@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: observability
+resources:
+  - jaeger.yaml
+  - alerts.yaml
+# Grafana charge automatiquement toute ConfigMap portant l'étiquette grafana_dashboard.
+configMapGenerator:
+  - name: crm-dashboards
+    files:
+      - dashboards/crm-overview.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
