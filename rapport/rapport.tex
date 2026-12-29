@@ -129,6 +129,8 @@ Ligne CRM~: une plateforme de gestion de la relation client cloud native\\[0.6\b
 \end{titlepage}
 
 \tableofcontents
+\listoffigures
+\listoftables
 \clearpage
 \pagenumbering{arabic}
 \setcounter{page}{1}
@@ -169,6 +171,13 @@ suivi des étapes au commercial.
 par commercial.
 \end{itemize}
 
+\section{L'Interface en Images}
+
+L'application s'ouvre dans le navigateur. La page d'accueil
+(figure~\ref{fig:accueil}) mène à l'espace de travail, qui compte quatre
+onglets~: \emph{Pipeline}, \emph{Clients}, \emph{Équipe} et \emph{Messages}.
+Les données affichées sont des exemples.
+
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.8\textwidth]{figures/accueil.png}
@@ -181,6 +190,39 @@ par commercial.
 \includegraphics[width=0.8\textwidth]{figures/application.png}
 \caption{L'application~: les indicateurs et les affaires, étape par étape.}
 \label{fig:application}
+\end{figure}
+
+L'onglet \emph{Pipeline} (figure~\ref{fig:application}) classe les affaires par
+étape. Un clic sur une affaire permet de la faire avancer. L'onglet
+\emph{Clients} (figure~\ref{fig:clients}) permet de chercher un client par nom,
+société ou e-mail.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{figures/clients.png}
+\caption{L'onglet Clients et sa recherche.}
+\label{fig:clients}
+\end{figure}
+
+L'onglet \emph{Équipe} (figure~\ref{fig:equipe}) compare les commerciaux~:
+montant gagné, montant en cours et taux de gain.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{figures/equipe.png}
+\caption{L'onglet Équipe~: les résultats par commercial.}
+\label{fig:equipe}
+\end{figure}
+
+Quand une affaire est gagnée, le client reçoit un e-mail de remerciement sans
+aucune action du commercial (figure~\ref{fig:email}). Les messages arrivent dans
+\textbf{Mailpit}, une boîte de test~: rien n'est envoyé sur Internet.
+
+\begin{figure}[H]
+\centering
+{\setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=0.8\textwidth]{figures/email.png}}}
+\caption{L'e-mail de remerciement reçu par le client (Mailpit).}
+\label{fig:email}
 \end{figure}
 
 % ════════════════════════════════════════════════════════════
@@ -211,6 +253,17 @@ par commercial.
 Les quatre premiers services ont chacun \textbf{leur propre base PostgreSQL}.
 Un service ne lit jamais la base d'un autre~: il passe par son API ou par les
 événements.
+
+Une \textbf{API} est la liste des opérations qu'un service propose aux autres
+programmes. Celle des affaires permet par exemple d'ouvrir une affaire ou de
+changer son étape (figure~\ref{fig:api}).
+
+\begin{figure}[H]
+\centering
+{\setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=0.58\textwidth]{figures/api.png}}}
+\caption{Documentation de l'API des affaires (Swagger).}
+\label{fig:api}
+\end{figure}
 
 \section{Vue d'Ensemble}
 
@@ -255,7 +308,7 @@ les API des e-mails et des indicateurs.
 \draw[arr, {Latex[length=2.5mm]}-{Latex[length=2.5mm]}] (notif) -- (rabbit);
 \draw[arr] (notif) -- (mail);
 \end{tikzpicture}
-\caption{Architecture simplifiée. En bleu, les services et la passerelle~; en
+\caption[Architecture simplifiée.]{Architecture simplifiée. En bleu, les services et la passerelle~; en
 gris, les outils qu'ils utilisent.}
 \label{fig:archi}
 \end{figure}
@@ -273,7 +326,27 @@ e-mail dans RabbitMQ, puis envoie chaque message.
 \end{enumerate}
 
 L'utilisateur n'attend que les deux premières étapes. Les suivantes se font en
-arrière-plan~: c'est la communication \textbf{asynchrone}.
+arrière-plan~: c'est la communication \textbf{asynchrone}. Le
+tableau~\ref{tab:evenements} résume les principaux événements.
+
+\begin{table}[H]
+\centering
+\caption{Les principaux événements et les e-mails envoyés}
+\label{tab:evenements}
+\small
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}X l@{}}
+\toprule
+\rowcolor{mainblue}
+\tblhead Événement & \tblhead Quand & \tblhead E-mail envoyé à \\
+\midrule
+\texttt{customer.created} & Un client est créé & Client \\
+\rowcolor{rowalt} \texttt{opportunity.created} & Une affaire est ouverte & Commercial \\
+\texttt{opportunity.stage\_changed} & Une affaire change d'étape & Commercial \\
+\rowcolor{rowalt} \texttt{opportunity.won} & Une affaire est gagnée & Client et commercial \\
+\texttt{opportunity.lost} & Une affaire est perdue & Commercial \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
 \section{Choix Techniques}
 
@@ -298,12 +371,26 @@ Helm & Installe et met à jour l'ensemble à partir de fichiers de configuration
 \end{tabularx}
 \end{table}
 
+\section{Sécurité du Réseau}
+
+La sécurité entre les services est gérée par Istio, sans modifier leur code~:
+
+\begin{itemize}
+\item \textbf{Chiffrement}~: les services communiquent en mTLS. Le trafic est
+chiffré et chaque côté prouve son identité.
+\item \textbf{Tout est refusé par défaut}~: seuls les échanges nécessaires sont
+ouverts, un par un.
+\item \textbf{Bases protégées}~: chaque base n'accepte que le service auquel
+elle appartient.
+\end{itemize}
+
 % ════════════════════════════════════════════════════════════
 \chapter{Tests et Résultats}
 % ════════════════════════════════════════════════════════════
 
 Les mesures ont été faites le 28~décembre 2026 sur un PC sous Linux (16~cœurs,
-31~Go de RAM).
+31~Go de RAM). Les captures de l'application, de Kiali et de Jaeger datent du
+29~décembre.
 
 \section{Synthèse}
 
@@ -328,6 +415,19 @@ Installation complète & Une seule commande, 9~minutes environ \\
 \end{tabularx}
 \end{table}
 
+\section{Test de Charge}
+
+L'outil \textbf{k6} simule jusqu'à 120~utilisateurs pendant 8~minutes. Le trafic
+monte, reste stable, puis redescend (figure~\ref{fig:trafic}). Aucune requête n'a
+échoué.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/trafic.png}
+\caption[Requêtes par seconde pendant le test de charge.]{Requêtes par seconde pendant le test de charge (Grafana). Jaune~: \texttt{customer-service}, orange~: \texttt{opportunity-service}, vert~: \texttt{analytics-service}.}
+\label{fig:trafic}
+\end{figure}
+
 \section{Passage à l'Échelle Automatique}
 
 Quand le processeur d'un service dépasse un seuil (60~\% de la valeur demandée
@@ -335,12 +435,12 @@ pour les services Java, 70~\% pour les services Python), Kubernetes ajoute des c
 Pendant le test de charge, \texttt{customer-service} est passé de
 \textbf{1 à 5}~copies, \texttt{opportunity-service} de 1 à 4 et
 \texttt{analytics-service} de 1 à 3. Les copies en trop sont retirées après le
-test.
+test (figure~\ref{fig:autoscaling}).
 
-\begin{figure}[!htbp]
+\begin{figure}[H]
 \centering
 \includegraphics[width=0.85\textwidth]{figures/autoscaling.png}
-\caption{Nombre de copies par service pendant le test de charge (Grafana).
+\caption[Nombre de copies par service pendant le test de charge.]{Nombre de copies par service pendant le test de charge (Grafana).
 Jaune~: \texttt{customer-service}, orange~: \texttt{opportunity-service},
 vert~: \texttt{analytics-service}, bleu~: \texttt{notification-service}.}
 \label{fig:autoscaling}
@@ -353,16 +453,57 @@ qu'une petite part du trafic, 10~\% par exemple. Si tout va bien, on augmente
 cette part, puis on valide la version~; sinon, on revient en arrière. Les deux
 opérations ont été testées \textbf{sans aucune requête en échec}.
 
+Ici, la version~2 ajoute une prévision à chaque affaire. L'application montre
+quelle version a répondu (figure~\ref{fig:canary-versions}), et Grafana mesure la
+part de chacune (figure~\ref{fig:canary-trafic}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\textwidth]{figures/canary-versions.png}
+\caption[Un canary à 50~\% vu dans l'application.]{Un canary à 50~\% vu dans l'application. Rond rouge~: version~1, carré noir~: version~2.}
+\label{fig:canary-versions}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/canary-trafic.png}
+\caption[Part du trafic par version au début d'un canary.]{Part du trafic par version au début d'un canary (Grafana). Vert~: version~1, jaune~: version~2. Le creux correspond à une période sans trafic.}
+\label{fig:canary-trafic}
+\end{figure}
+
 \section{Supervision}
 
-\begin{itemize}
-\item \textbf{Prometheus} collecte les mesures et \textbf{Grafana} les affiche.
-\item \textbf{Kiali} montre le trafic entre les services.
-\item \textbf{Jaeger} suit une requête d'un bout à l'autre.
-\end{itemize}
+\begin{table}[H]
+\centering
+\caption{Les outils de supervision}
+\label{tab:supervision}
+\small
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}X@{}}
+\toprule
+\rowcolor{mainblue}
+\tblhead Outil & \tblhead Rôle \\
+\midrule
+Prometheus & Collecte les mesures~: trafic, erreurs, temps de réponse \\
+\rowcolor{rowalt} Grafana & Affiche ces mesures sous forme de courbes \\
+Kiali & Dessine le trafic entre les services \\
+\rowcolor{rowalt} Jaeger & Suit une requête d'un bout à l'autre \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
-La figure~\ref{fig:jaeger}, capturée le 29~décembre, montre une affaire gagnée
-dans Jaeger. La réponse à l'utilisateur, en haut à gauche, prend 8~ms. Les e-mails et les indicateurs
+La figure~\ref{fig:kiali} montre la carte dessinée par Kiali. À gauche, la
+passerelle Istio reçoit les requêtes et les envoie aux cinq services. À droite,
+les quatre services métier transmettent leurs traces à Jaeger. Les flèches vertes indiquent un
+trafic sans erreur.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.5\textwidth]{figures/kiali.png}
+\caption{Le trafic entre la passerelle et les services (Kiali).}
+\label{fig:kiali}
+\end{figure}
+
+La figure~\ref{fig:jaeger} montre une affaire gagnée dans Jaeger. La réponse à l'utilisateur, en haut à gauche, prend 8~ms. Les e-mails et les indicateurs
 sont traités ensuite, en arrière-plan.
 
 \begin{figure}[H]
@@ -434,6 +575,15 @@ l'authentification, le HTTPS et la réplication des bases.
 ./crm.sh canary 10   # envoie 10 % du trafic vers la version 2
 ./crm.sh rollback    # revient à la version 1
 \end{lstlisting}
+
+La commande \texttt{./crm.sh up} procède en quatre étapes~:
+
+\begin{enumerate}
+\item création du cluster Kubernetes~;
+\item installation d'Istio, de Dapr et des outils de supervision~;
+\item construction des images des services, avec leurs tests unitaires~;
+\item déploiement des bases, de Kafka, de RabbitMQ, puis des services.
+\end{enumerate}
 
 Application~: \url{http://localhost:8080}\\
 Code source~: \url{https://github.com/chaimaelakremi/Service-AdministrationReseau}
