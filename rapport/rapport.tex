@@ -1,0 +1,441 @@
+\documentclass[a4paper,11pt,oneside,openany]{report}
+
+% ─── Langue et encodage ───
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+
+% ─── Mise en page ───
+\usepackage[top=25mm, bottom=25mm, left=25mm, right=25mm]{geometry}
+\usepackage[pages=some]{background}
+\usepackage[absolute,overlay]{textpos}
+\usepackage{parskip}
+\usepackage{float}
+\usepackage{caption}
+\linespread{1.15}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.8\baselineskip}
+
+% ─── Tableaux, couleurs, figures ───
+\usepackage{xcolor}
+\usepackage{colortbl}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, fit}
+
+\definecolor{mainblue}{rgb}{0,0.32,0.61}
+\definecolor{darkgray}{rgb}{0.3,0.3,0.3}
+\definecolor{codebg}{rgb}{0.95,0.95,0.95}
+\definecolor{rowalt}{rgb}{0.95,0.96,0.98}
+
+\newcommand{\tblhead}{\leavevmode\bfseries\color{white}}
+\renewcommand{\arraystretch}{1.4}
+\newcommand{\lbltxt}[1]{{\scriptsize\itshape\color{darkgray}#1}}
+
+\lstset{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  framerule=0.3pt,
+  rulecolor=\color{darkgray},
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  literate={é}{{\'e}}1 {à}{{\`a}}1
+}
+
+\tikzset{
+  box/.style={draw=mainblue, thick, rounded corners, fill=mainblue!5,
+    minimum width=3.7cm, minimum height=1.05cm, align=center, font=\small},
+  boxlight/.style={draw=darkgray, thick, rounded corners, fill=gray!8,
+    minimum width=3.7cm, minimum height=1.05cm, align=center, font=\small},
+  arr/.style={-{Latex[length=2.5mm]}, thick, mainblue},
+  lbl/.style={font=\scriptsize\itshape, color=darkgray}
+}
+
+% ─── En-têtes et pieds de page ───
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\renewcommand{\chaptermark}[1]{\markboth{#1}{}}
+\renewcommand{\sectionmark}[1]{\markright{\thesection\ #1}}
+\fancyhf{}
+\fancyhead[R]{\bfseries\thepage}
+\fancyhead[L]{\bfseries\rightmark}
+\renewcommand{\headrulewidth}{0.5pt}
+\setlength{\headheight}{14.5pt}
+\fancypagestyle{plain}{\fancyhf{}\renewcommand{\headrulewidth}{0pt}\fancyfoot[C]{\bfseries\thepage}}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue, urlcolor=blue]{hyperref}
+\hypersetup{pdftitle={Ligne CRM}, pdfauthor={ELAKREMI Chaima}}
+
+\begin{document}
+\pagenumbering{roman}
+
+% ════════════════════════════════════════════════════════════
+% Page de garde
+% ════════════════════════════════════════════════════════════
+\backgroundsetup{
+scale=1, color=black, opacity=1, angle=0,
+contents={\IfFileExists{figures/background.png}{\includegraphics[width=19cm,height=28cm]{figures/background.png}}{}}
+}
+\begin{titlepage}
+\begin{center}
+\begin{minipage}[t]{0.6\linewidth}
+\centering
+\vspace{1cm}
+{\scriptsize\bfseries
+République Tunisienne\\[0.1cm]
+Ministère de l'Enseignement Supérieur\\ et de la Recherche Scientifique\\[0.1cm]
+Université Tunis El Manar\\[0.1cm]
+École Nationale d'Ingénieurs de Tunis\par}
+\end{minipage}
+\end{center}
+\BgThispage
+\begin{textblock}{1.7}[0.5,0.5](2.5,2)
+\IfFileExists{figures/utm.png}{\includegraphics[width=\linewidth]{figures/utm.png}}{}
+\end{textblock}
+\begin{textblock}{2}[0.5,0.5](13.5,2.12)
+\IfFileExists{figures/enit.png}{\includegraphics[width=\linewidth]{figures/enit.png}}{}
+\end{textblock}
+
+\vspace{2.5\baselineskip}
+\begin{center}
+{\large\bfseries Département Informatique et Télécommunications\par}
+\vspace{1.6cm}
+{\LARGE\bfseries Service et Administration Réseau\par}
+\vspace{1.4cm}
+\setlength{\fboxrule}{0.6pt}
+\fbox{\parbox{0.95\textwidth}{\centering\LARGE\bfseries
+\vspace{0.6\baselineskip}
+Ligne CRM~: une plateforme de gestion de la relation client cloud native\\[0.6\baselineskip]}}
+
+\vspace{1.4cm}
+{\Large\itshape Mini-projet~: microservices sur Kubernetes, Istio et Dapr\par}
+\vspace{2cm}
+
+\begin{tabular}{ll}
+\textbf{Élaboré par~:} & ELAKREMI Chaima \\
+\textbf{Encadré par~:} & ESCHEIKH Mohamed \\
+\end{tabular}
+
+\vspace{2cm}
+\textit{Année Universitaire~: 2026 -- 2027}
+\end{center}
+\end{titlepage}
+
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+% ════════════════════════════════════════════════════════════
+\chapter{Présentation du Projet}
+% ════════════════════════════════════════════════════════════
+
+\section{Contexte}
+
+Un \textbf{CRM} (gestion de la relation client) aide une entreprise à suivre
+ses clients et ses ventes. Une application de ce type doit rester disponible,
+supporter les pics d'activité et évoluer sans être arrêtée.
+
+L'approche \textbf{cloud native} répond à ces besoins~: l'application est
+découpée en petits services indépendants, appelés \textbf{microservices}.
+Chacun tourne dans un conteneur et peut être mis à jour ou multiplié
+séparément.
+
+\section{Objectif}
+
+L'objectif est de construire un CRM complet et de couvrir toute la chaîne~:
+conception, conteneurs, orchestration, communication entre services, passage
+à l'échelle, déploiement progressif et supervision. L'ensemble s'installe sur
+un seul PC avec une seule commande.
+
+\section{Fonctionnalités}
+
+\begin{itemize}
+\item \textbf{Clients}~: création et recherche. Une même adresse e-mail ne
+peut pas servir deux fois.
+\item \textbf{Affaires}~: chaque affaire avance de la prospection à la
+qualification, puis à la proposition et à la négociation, avant d'être gagnée.
+Elle peut aussi être perdue, avec un motif obligatoire.
+\item \textbf{E-mails automatiques}~: bienvenue et remerciement au client,
+suivi des étapes au commercial.
+\item \textbf{Indicateurs}~: chiffre gagné, prévision, taux de gain et ventes
+par commercial.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{figures/accueil.png}
+\caption{La page d'accueil.}
+\label{fig:accueil}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{figures/application.png}
+\caption{L'application~: les indicateurs et les affaires, étape par étape.}
+\label{fig:application}
+\end{figure}
+
+% ════════════════════════════════════════════════════════════
+\chapter{Architecture et Choix Techniques}
+% ════════════════════════════════════════════════════════════
+
+\section{Les Services}
+
+\begin{table}[H]
+\centering
+\caption{Les cinq services de l'application}
+\label{tab:services}
+\small
+\begin{tabularx}{\textwidth}{@{}l l >{\raggedright\arraybackslash}X@{}}
+\toprule
+\rowcolor{mainblue}
+\tblhead Service & \tblhead Technologie & \tblhead Rôle \\
+\midrule
+\texttt{customer-service} & Java, Spring Boot & Gère les clients \\
+\rowcolor{rowalt} \texttt{opportunity-service} & Java, Spring Boot & Gère les affaires et leurs étapes \\
+\texttt{notification-service} & Python, FastAPI & Envoie les e-mails \\
+\rowcolor{rowalt} \texttt{analytics-service} & Python, FastAPI & Calcule les indicateurs \\
+\texttt{web-ui} & nginx & Affiche l'interface web \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Les quatre premiers services ont chacun \textbf{leur propre base PostgreSQL}.
+Un service ne lit jamais la base d'un autre~: il passe par son API ou par les
+événements.
+
+\section{Vue d'Ensemble}
+
+La figure~\ref{fig:archi} montre comment les services communiquent. Le navigateur
+passe toujours par la passerelle Istio. Ensuite, deux modes existent~:
+
+\begin{itemize}
+\item \textbf{REST}, quand la réponse est nécessaire tout de suite. Par exemple,
+\texttt{opportunity-service} vérifie que le client existe avant d'ouvrir une
+affaire.
+\item \textbf{Les événements}, quand le travail peut se faire après, comme
+l'envoi d'un e-mail.
+\end{itemize}
+
+Pour simplifier, la figure ne montre ni les bases PostgreSQL, ni Redis, qui
+garde en mémoire les clients consultés récemment. La passerelle dessert aussi
+les API des e-mails et des indicateurs.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=1cm and 1.2cm]
+\node[boxlight] (nav) {Navigateur};
+\node[box, below=0.8cm of nav] (gw) {Passerelle Istio\\\lbltxt{point d'entrée unique}};
+\node[box, below=1cm of gw] (opp) {opportunity-service\\\lbltxt{affaires}};
+\node[box, left=1.6cm of opp] (cust) {customer-service\\\lbltxt{clients}};
+\node[box, right=1.2cm of opp] (web) {web-ui\\\lbltxt{interface}};
+\node[boxlight, below=1cm of opp] (kafka) {Kafka\\\lbltxt{diffuse les événements}};
+\node[box, below=1cm of kafka] (notif) {notification-service\\\lbltxt{e-mails}};
+\node[box, left=1.6cm of notif] (ana) {analytics-service\\\lbltxt{indicateurs}};
+\node[boxlight, right=1.2cm of notif] (rabbit) {RabbitMQ\\\lbltxt{une tâche par e-mail}};
+\node[boxlight, below=0.9cm of notif] (mail) {Mailpit\\\lbltxt{boîte e-mail de test}};
+
+\draw[arr] (nav) -- (gw);
+\draw[arr] (gw) -- (opp);
+\draw[arr] (gw) -| (cust);
+\draw[arr] (gw) -| (web);
+\draw[arr] (opp) -- node[lbl, above] {REST} (cust);
+\draw[arr] (opp) -- (kafka);
+\draw[arr] (cust) |- (kafka);
+\draw[arr] (kafka) -- (notif);
+\draw[arr] (kafka.south west) -- (ana.north east);
+\draw[arr, {Latex[length=2.5mm]}-{Latex[length=2.5mm]}] (notif) -- (rabbit);
+\draw[arr] (notif) -- (mail);
+\end{tikzpicture}
+\caption{Architecture simplifiée. En bleu, les services et la passerelle~; en
+gris, les outils qu'ils utilisent.}
+\label{fig:archi}
+\end{figure}
+
+\section{Parcours d'une Affaire Gagnée}
+
+\begin{enumerate}
+\item Le commercial passe l'affaire à l'étape \emph{Gagnée}.
+\item \texttt{opportunity-service} enregistre \textbf{ensemble} la nouvelle
+étape et l'événement \emph{affaire gagnée} dans sa base.
+\item L'événement est publié dans Kafka.
+\item \texttt{analytics-service} le reçoit et met à jour les indicateurs.
+\item \texttt{notification-service} le reçoit aussi. Il dépose une tâche par
+e-mail dans RabbitMQ, puis envoie chaque message.
+\end{enumerate}
+
+L'utilisateur n'attend que les deux premières étapes. Les suivantes se font en
+arrière-plan~: c'est la communication \textbf{asynchrone}.
+
+\section{Choix Techniques}
+
+\begin{table}[H]
+\centering
+\caption{Les principaux choix et leur raison}
+\label{tab:choix}
+\small
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}X@{}}
+\toprule
+\rowcolor{mainblue}
+\tblhead Choix & \tblhead Pourquoi dans ce projet \\
+\midrule
+Kubernetes & Lance les conteneurs, les surveille et les relance. Le cluster compte 3~nœuds, créés sur le PC avec \texttt{kind}. \\
+\rowcolor{rowalt} Istio & Gère le réseau entre services~: entrée unique, chiffrement (mTLS) et répartition du trafic entre deux versions. \\
+Dapr & Sert d'intermédiaire entre le code et Kafka, RabbitMQ ou Redis. On peut changer d'outil sans changer le code. \\
+\rowcolor{rowalt} Kafka & Diffuse un même événement à plusieurs services. \\
+RabbitMQ & Confie chaque e-mail à un seul travailleur, avec 6~reprises en cas d'échec. \\
+\rowcolor{rowalt} Outbox & Enregistre la donnée et l'événement dans la même transaction. Si Kafka tombe, l'événement est retardé, mais pas perdu. \\
+Helm & Installe et met à jour l'ensemble à partir de fichiers de configuration. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ════════════════════════════════════════════════════════════
+\chapter{Tests et Résultats}
+% ════════════════════════════════════════════════════════════
+
+Les mesures ont été faites le 28~décembre 2026 sur un PC sous Linux (16~cœurs,
+31~Go de RAM).
+
+\section{Synthèse}
+
+\begin{table}[H]
+\centering
+\caption{Résultats des tests}
+\label{tab:resultats}
+\small
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}X@{}}
+\toprule
+\rowcolor{mainblue}
+\tblhead Test & \tblhead Résultat \\
+\midrule
+Tests unitaires & 18 réussis sur 18 \\
+\rowcolor{rowalt} Scénario complet & Affaire gagnée, 7~e-mails envoyés~; ceux du client arrivent en 1~seconde environ \\
+Sécurité & Un conteneur extérieur au réseau protégé n'accède ni aux services, ni aux bases \\
+\rowcolor{rowalt} Charge & 199\,374 requêtes en 8~minutes, 120~utilisateurs simultanés, 0~erreur \\
+Temps de réponse & 95~\% des requêtes traitées en moins de 32~ms \\
+\rowcolor{rowalt} Déploiement progressif & 95~requêtes sur 1\,000 vers la version~2, pour 10~\% demandés \\
+Installation complète & Une seule commande, 9~minutes environ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Passage à l'Échelle Automatique}
+
+Quand le processeur d'un service dépasse 60~\% de la valeur demandée,
+Kubernetes ajoute des copies de ce service, appelées \textbf{réplicas}.
+Pendant le test de charge, \texttt{customer-service} est passé de
+\textbf{1 à 5}~copies, \texttt{opportunity-service} de 1 à 4 et
+\texttt{analytics-service} de 1 à 3. Les copies en trop sont retirées après le
+test.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/autoscaling.png}
+\caption{Nombre de copies par service pendant le test de charge (Grafana).
+Jaune~: \texttt{customer-service}, orange~: \texttt{opportunity-service},
+vert~: \texttt{analytics-service}, bleu~: \texttt{notification-service}.}
+\label{fig:autoscaling}
+\end{figure}
+
+\section{Déploiement Progressif (Canary)}
+
+Une nouvelle version peut contenir une erreur. On ne lui envoie donc d'abord
+qu'une petite part du trafic, 10~\% par exemple. Si tout va bien, on augmente
+cette part, puis on valide la version~; sinon, on revient en arrière. Les deux
+opérations ont été testées \textbf{sans aucune requête en échec}.
+
+\section{Supervision}
+
+\begin{itemize}
+\item \textbf{Prometheus} collecte les mesures et \textbf{Grafana} les affiche.
+\item \textbf{Kiali} montre le trafic entre les services.
+\item \textbf{Jaeger} suit une requête d'un bout à l'autre.
+\end{itemize}
+
+La figure~\ref{fig:jaeger}, capturée le 29~décembre, montre une affaire gagnée
+dans Jaeger. La réponse à l'utilisateur, en haut à gauche, prend 8~ms. Les e-mails et les indicateurs
+sont traités ensuite, en arrière-plan.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/jaeger.png}
+\caption{Suivi d'une affaire gagnée à travers les services (Jaeger).}
+\label{fig:jaeger}
+\end{figure}
+
+% ════════════════════════════════════════════════════════════
+\chapter{Discussion}
+% ════════════════════════════════════════════════════════════
+
+\section{Difficultés Rencontrées}
+
+\begin{itemize}
+\item \textbf{Installation d'Istio impossible}~: le dépôt officiel avait changé
+d'adresse. L'adresse a été corrigée dans les scripts.
+\item \textbf{Erreur 404 sur \texttt{localhost}}~: Istio prenait ce nom pour
+celui d'un service interne. La règle de routage a été corrigée.
+\item \textbf{E-mails bloqués quand Internet était instable}~: la boîte de test
+cherchait sur Internet le nom de chaque machine qui lui envoyait un message.
+Cette recherche a été désactivée.
+\end{itemize}
+
+\section{Limites et Améliorations}
+
+\begin{table}[H]
+\centering
+\caption{Limites actuelles et améliorations possibles}
+\label{tab:limites}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+\rowcolor{mainblue}
+\tblhead Limite & \tblhead Amélioration \\
+\midrule
+Pas de connexion utilisateur & Ajouter une authentification et des rôles \\
+\rowcolor{rowalt} Pas de HTTPS à l'entrée & Ajouter un certificat sur la passerelle \\
+Une seule copie de chaque base, sans sauvegarde & Ajouter la réplication et des sauvegardes \\
+\rowcolor{rowalt} Script Windows non testé & Le valider sur un PC sous Windows \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ════════════════════════════════════════════════════════════
+\chapter*{Conclusion}
+\addcontentsline{toc}{chapter}{Conclusion}
+\markright{Conclusion}
+% ════════════════════════════════════════════════════════════
+
+Ce projet a permis de construire et de tester un CRM cloud native complet. Les
+services communiquent par REST et par événements, s'adaptent à la charge, et une
+nouvelle version peut être déployée sans interruption. Le test de charge a traité près
+de 200\,000 requêtes sans erreur.
+
+Le projet montre surtout l'intérêt de séparer les rôles~: Kubernetes gère les
+conteneurs, Istio le réseau et Dapr la messagerie. Le code des services reste
+ainsi concentré sur le métier. Les prochaines étapes seraient
+l'authentification, le HTTPS et la réplication des bases.
+
+\section*{Annexe~: commandes de démonstration}
+\addcontentsline{toc}{section}{Annexe~: commandes de démonstration}
+
+\begin{lstlisting}
+./crm.sh up          # installe toute la plateforme
+./crm.sh demo        # joue le scénario complet
+./crm.sh load        # lance le test de charge
+./crm.sh canary 10   # envoie 10 % du trafic vers la version 2
+./crm.sh rollback    # revient à la version 1
+\end{lstlisting}
+
+Application~: \url{http://localhost:8080}\\
+Code source~: \url{https://github.com/chaimaelakremi/Service-AdministrationReseau}
+
+\end{document}

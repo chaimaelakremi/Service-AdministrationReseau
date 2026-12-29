@@ -39,7 +39,9 @@ Sous Linux, macOS ou WSL, remplacez `.\crm.ps1` par `./crm.sh` : les commandes s
 | Jaeger | <http://jaeger.localhost:8080> |
 | Prometheus | <http://prometheus.localhost:8080> |
 
-![Application : le pipeline, une affaire gagnée et les derniers événements](docs/images/application.png)
+![Page d'accueil](docs/images/accueil.png)
+
+![Application : les indicateurs et les affaires, étape par étape](docs/images/application.png)
 
 ## Architecture
 
