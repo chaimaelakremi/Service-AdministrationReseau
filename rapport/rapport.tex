@@ -330,8 +330,8 @@ Installation complète & Une seule commande, 9~minutes environ \\
 
 \section{Passage à l'Échelle Automatique}
 
-Quand le processeur d'un service dépasse 60~\% de la valeur demandée,
-Kubernetes ajoute des copies de ce service, appelées \textbf{réplicas}.
+Quand le processeur d'un service dépasse un seuil (60~\% de la valeur demandée
+pour les services Java, 70~\% pour les services Python), Kubernetes ajoute des copies de ce service, appelées \textbf{réplicas}.
 Pendant le test de charge, \texttt{customer-service} est passé de
 \textbf{1 à 5}~copies, \texttt{opportunity-service} de 1 à 4 et
 \texttt{analytics-service} de 1 à 3. Les copies en trop sont retirées après le
