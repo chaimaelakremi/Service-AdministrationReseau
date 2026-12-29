@@ -3,124 +3,83 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Ligne CRM : vos clients, vos affaires et vos messages au même endroit.">
   <title>Ligne CRM</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="app.css">
+  <link rel="preload" href="fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="accueil.css">
 </head>
 <body>
-  <header class="top">
-    <a class="brand" href="#reseau"><span class="brand-line" aria-hidden="true"></span>Ligne CRM</a>
-    <nav aria-label="Vues">
-      <a href="#reseau">Pipeline</a>
-      <a href="#clients">Clients</a>
-      <a href="#equipe">Équipe</a>
-      <a href="#messages">Messages</a>
-    </nav>
-    <div class="top-actions">
-      <button type="button" class="quiet" data-open="customer">Nouveau client</button>
-      <button type="button" class="primary" data-open="opportunity">Ouvrir une opportunité</button>
-    </div>
-  </header>
-
-  <p id="alert" class="alert" role="status" hidden></p>
-
   <main>
-    <section id="view-reseau" class="view">
-      <dl id="kpis" class="kpis"></dl>
-      <div class="map" id="map" aria-label="Pipeline commercial par étape"></div>
-      <div class="lower">
-        <section class="departures" aria-labelledby="departures-title">
-          <h2 id="departures-title">Derniers mouvements</h2>
-          <ol id="activity"></ol>
+    <div class="track" id="haut">
+      <div class="screen">
+        <canvas id="film" class="stage" width="1280" height="720" aria-hidden="true"></canvas>
+
+        <div id="hero" class="hero">
+          <div id="stage" class="stage" aria-hidden="true">
+            <video class="loop" src="media/scene.mp4" poster="media/scene.webp" muted playsinline preload="auto"></video>
+            <video class="loop" src="media/scene.mp4" muted playsinline preload="auto"></video>
+            <canvas id="tracking"></canvas>
+          </div>
+          <p class="lede" id="lede">Vos clients, vos affaires et vos messages au même endroit, du premier contact à la signature.</p>
+          <p class="cue" id="cue" aria-hidden="true">défiler<span></span></p>
+          <h1 class="line" id="title"><span class="fit"><span class="word">La</span> <span class="word">relation</span> <span class="word"><em>client</em></span></span></h1>
+        </div>
+
+        <!-- data-from et data-to : fenêtre d'affichage, en secondes de film. -->
+        <section class="caption" data-from="3.2" data-to="8.4">
+          <p class="lede">Tout part d'une personne. Son nom, sa société, son e-mail : une seule fiche, toujours à jour.</p>
+          <h2 class="line"><span class="fit">Le Client</span></h2>
         </section>
-        <section class="versions" aria-labelledby="versions-title">
-          <h2 id="versions-title">Version du service opportunités</h2>
-          <p>Une pastille par réponse reçue, de la plus ancienne à la plus récente.</p>
-          <div id="version-dots" class="dots"></div>
-          <p id="version-legend" class="legend"></p>
+        <section class="caption" data-from="8.4" data-to="13.8">
+          <p class="lede">Il fait avancer son affaire étape par étape, de la prospection à la signature.</p>
+          <h2 class="line"><span class="fit">Le Commercial</span></h2>
         </section>
+        <section class="caption" data-from="13.8" data-to="19.2">
+          <p class="lede">Plusieurs mains, un seul pipeline. Chaque mouvement apparaît chez tous en quelques secondes.</p>
+          <h2 class="line"><span class="fit">L'Équipe</span></h2>
+        </section>
+        <section class="caption" data-from="19.2" data-to="24.6">
+          <p class="lede">Prenez du recul : chiffre gagné, prévision et taux de gain se calculent tout seuls.</p>
+          <h2 class="line"><span class="fit">Les <em>Chiffres</em></span></h2>
+        </section>
+        <section class="caption" data-from="24.6" data-to="30" data-last>
+          <p class="lede">Chaque affaire gagnée rejoint les autres.</p>
+          <h2 class="line"><span class="fit">La relation <em>client</em></span></h2>
+        </section>
+
+        <header class="bar">
+          <a class="mark" href="#haut" aria-label="Ligne CRM, haut de page">L/C</a>
+          <a class="pill" href="/app"><span>Ouvrir le CRM</span><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M1.5 10.5 10.5 1.5M3.5 1.5h7v7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></a>
+        </header>
       </div>
-    </section>
+    </div>
 
-    <section id="view-clients" class="view" hidden>
-      <div class="view-head">
-        <h1>Clients</h1>
-        <label class="search">Rechercher
-          <input id="customer-search" type="search" placeholder="Nom, société ou e-mail">
-        </label>
+    <section class="after" id="after">
+      <img class="cloud back" src="media/nuages.webp" alt="" width="1920" height="554">
+      <img class="cloud front" src="media/nuages.webp" alt="" width="1920" height="554">
+      <h2 class="statement reveal">Une affaire signée, un client remercié, <em>sans y penser.</em></h2>
+      <div class="notes">
+        <article class="reveal">
+          <p class="live" id="live-customers">Clients</p>
+          <h3>Une fiche par client</h3>
+          <p>Recherche par nom, société ou e-mail. Une même adresse ne peut pas être enregistrée deux fois.</p>
+        </article>
+        <article class="reveal">
+          <p class="live" id="live-deals">Affaires</p>
+          <h3>Chaque étape laisse une trace</h3>
+          <p>Prospection, qualification, proposition, négociation : l'historique est conservé et une affaire perdue garde son motif.</p>
+        </article>
+        <article class="reveal">
+          <p class="live" id="live-messages">Messages</p>
+          <h3>Les e-mails partent seuls</h3>
+          <p>Bienvenue, changement d'étape, remerciement. Si un envoi échoue, il est repris automatiquement.</p>
+        </article>
       </div>
-      <ul id="customers" class="tickets"></ul>
-    </section>
-
-    <section id="view-equipe" class="view" hidden>
-      <div class="view-head"><h1>Équipe commerciale</h1></div>
-      <ol id="owners" class="owners"></ol>
-      <h2 class="spaced">Ventes gagnées par mois</h2>
-      <div id="sales" class="sales"></div>
-    </section>
-
-    <section id="view-messages" class="view" hidden>
-      <div class="view-head"><h1>Messages envoyés</h1></div>
-      <ul id="messages" class="mail"></ul>
+      <a class="pill large reveal" href="/app"><span>Ouvrir le CRM</span><svg viewBox="0 0 12 12" width="14" height="14" aria-hidden="true"><path d="M1.5 10.5 10.5 1.5M3.5 1.5h7v7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></a>
     </section>
   </main>
-
-  <dialog id="dialog-customer">
-    <form method="dialog" data-form="customer">
-      <h2>Nouveau client</h2>
-      <label>Nom <input name="name" required maxlength="150"></label>
-      <label>E-mail <input name="email" type="email" required maxlength="254"></label>
-      <label>Société <input name="company" maxlength="150"></label>
-      <label>Téléphone <input name="phone" maxlength="40"></label>
-      <label>Segment
-        <select name="segment">
-          <option value="SMB">PME</option>
-          <option value="STARTUP">Start-up</option>
-          <option value="ENTERPRISE">Grand compte</option>
-        </select>
-      </label>
-      <p class="form-error" role="alert" hidden></p>
-      <div class="form-actions">
-        <button type="button" class="quiet" data-close>Annuler</button>
-        <button type="submit" class="primary">Créer le client</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="dialog-opportunity">
-    <form method="dialog" data-form="opportunity">
-      <h2>Ouvrir une opportunité</h2>
-      <label>Client <select name="customerId" required></select></label>
-      <label>Intitulé <input name="title" required maxlength="200"></label>
-      <label>Montant (MAD) <input name="amount" type="number" min="0.01" step="0.01" required></label>
-      <label>Commercial <input name="ownerName" required maxlength="120"></label>
-      <label>E-mail du commercial <input name="ownerEmail" type="email" required maxlength="254"></label>
-      <label>Clôture prévue <input name="expectedCloseDate" type="date"></label>
-      <p class="form-error" role="alert" hidden></p>
-      <div class="form-actions">
-        <button type="button" class="quiet" data-close>Annuler</button>
-        <button type="submit" class="primary">Ouvrir l'opportunité</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="dialog-move">
-    <form method="dialog" data-form="move">
-      <h2 id="move-title"></h2>
-      <p id="move-detail"></p>
-      <fieldset>
-        <legend>Prochaine étape</legend>
-        <div id="move-options" class="options"></div>
-      </fieldset>
-      <label>Commentaire (obligatoire si l'affaire est perdue) <input name="comment" maxlength="500"></label>
-      <p class="form-error" role="alert" hidden></p>
-      <div class="form-actions">
-        <button type="button" class="quiet" data-close>Annuler</button>
-        <button type="submit" class="primary">Changer d'étape</button>
-      </div>
-    </form>
-  </dialog>
-
-  <script type="module" src="app.js"></script>
+  <script type="module" src="accueil.js"></script>
 </body>
 </html>

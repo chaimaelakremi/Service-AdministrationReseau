@@ -231,6 +231,7 @@ async function showMessages() {
 // --- Navigation et rafraîchissement -------------------------------------------------------------
 
 const VIEWS = { reseau: showPipeline, clients: showCustomers, equipe: showTeam, messages: showMessages };
+const TITLES = { reseau: "Pipeline", clients: "Clients", equipe: "Équipe", messages: "Messages" };
 const currentView = () => (VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "reseau");
 let timer;
 
@@ -242,6 +243,8 @@ async function refresh() {
     if (link.hash === `#${view}`) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
+  $("#view-title").textContent = TITLES[view];
+  document.title = `${TITLES[view]} · Ligne CRM`;
   const alert = $("#alert");
   try {
     if (!document.hidden) await VIEWS[view]();

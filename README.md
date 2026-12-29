@@ -31,7 +31,8 @@ Sous Linux, macOS ou WSL, remplacez `.\crm.ps1` par `./crm.sh` : les commandes s
 
 | Interface | Adresse |
 |---|---|
-| Application | <http://crm.localhost:8080> |
+| Accueil | <http://crm.localhost:8080> |
+| Application | <http://crm.localhost:8080/app> |
 | E-mails envoyés (Mailpit) | <http://mail.localhost:8080> |
 | Grafana | <http://grafana.localhost:8080/d/crm-overview> |
 | Kiali | <http://kiali.localhost:8080> |
@@ -81,7 +82,7 @@ Les flèches pointillées et les accès à Redis passent par le sidecar Dapr de 
 | `opportunity-service` | Pipeline : étapes, historique, affaires gagnées ou perdues | `opportunities` | `opportunity.*` | |
 | `notification-service` | E-mails aux clients et aux commerciaux | `notifications` | tâches d'envoi | événements, tâches |
 | `analytics-service` | Indicateurs, performance par commercial, activité | `analytics` | | événements |
-| `web-ui` | Interface web statique | | | |
+| `web-ui` | Page d'accueil animée (`/`) et application (`/app`) | | | |
 
 ### Flux synchrone : ouvrir une opportunité
 
@@ -346,7 +347,7 @@ La v2 de `opportunity-service` ajoute la prévision pondérée (`forecast`) à c
 .\crm.ps1 canary 10
 ```
 
-La commande mesure la répartition sur 100 requêtes. Dans l'application, des pastilles bleues apparaissent parmi les roses ; dans Grafana, la section *Canary* compare trafic, latence et erreurs des deux versions.
+La commande mesure la répartition sur 100 requêtes. Dans l'application, des carrés noirs (v2) apparaissent parmi les ronds rouges (v1) ; dans Grafana, la section *Canary* compare trafic, latence et erreurs des deux versions.
 
 Pour tester la v2 sans attendre le hasard, forcez-la par un en-tête :
 
@@ -364,7 +365,7 @@ Augmentez la part, puis validez la version :
 .\crm.ps1 promote
 ```
 
-![Application pendant un canary à 50 % : pastilles bleues (v2) et roses (v1)](docs/images/canary-application.png)
+![Application pendant un canary à 50 % : carrés noirs (v2) et ronds rouges (v1)](docs/images/canary-application.png)
 
 ![Grafana : trafic, latence et erreurs par version](docs/images/canary-grafana.png)
 

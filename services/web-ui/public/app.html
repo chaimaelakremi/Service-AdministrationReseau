@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ligne CRM</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="top">
+    <img class="scene" src="media/scene.webp" alt="" width="1280" height="720">
+    <div class="top-row">
+      <a class="mark" href="/" aria-label="Ligne CRM, accueil">L/C</a>
+      <nav aria-label="Vues">
+        <a href="#reseau">Pipeline</a>
+        <a href="#clients">Clients</a>
+        <a href="#equipe">Équipe</a>
+        <a href="#messages">Messages</a>
+      </nav>
+      <div class="top-actions">
+        <button type="button" class="quiet" data-open="customer">Nouveau client</button>
+        <button type="button" class="primary" data-open="opportunity">Ouvrir une opportunité</button>
+      </div>
+    </div>
+    <h1 id="view-title">Pipeline</h1>
+  </header>
+
+  <p id="alert" class="alert" role="status" hidden></p>
+
+  <main>
+    <section id="view-reseau" class="view">
+      <dl id="kpis" class="kpis"></dl>
+      <div class="map" id="map" aria-label="Pipeline commercial par étape"></div>
+      <div class="lower">
+        <section class="departures" aria-labelledby="departures-title">
+          <h2 id="departures-title">Derniers mouvements</h2>
+          <ol id="activity"></ol>
+        </section>
+        <section class="versions" aria-labelledby="versions-title">
+          <h2 id="versions-title">Version du service opportunités</h2>
+          <p>Une marque par réponse reçue, de la plus ancienne à la plus récente. Rond : version 1. Carré : version 2.</p>
+          <div id="version-dots" class="dots"></div>
+          <p id="version-legend" class="legend"></p>
+        </section>
+      </div>
+    </section>
+
+    <section id="view-clients" class="view" hidden>
+      <label class="search">Rechercher un client
+        <input id="customer-search" type="search" placeholder="Nom, société ou e-mail">
+      </label>
+      <ul id="customers" class="tickets"></ul>
+    </section>
+
+    <section id="view-equipe" class="view" hidden>
+      <ol id="owners" class="owners"></ol>
+      <h2 class="spaced">Ventes gagnées par mois</h2>
+      <div id="sales" class="sales"></div>
+    </section>
+
+    <section id="view-messages" class="view" hidden>
+      <ul id="messages" class="mail"></ul>
+    </section>
+  </main>
+
+  <dialog id="dialog-customer">
+    <form method="dialog" data-form="customer">
+      <h2>Nouveau client</h2>
+      <label>Nom <input name="name" required maxlength="150"></label>
+      <label>E-mail <input name="email" type="email" required maxlength="254"></label>
+      <label>Société <input name="company" maxlength="150"></label>
+      <label>Téléphone <input name="phone" maxlength="40"></label>
+      <label>Segment
+        <select name="segment">
+          <option value="SMB">PME</option>
+          <option value="STARTUP">Start-up</option>
+          <option value="ENTERPRISE">Grand compte</option>
+        </select>
+      </label>
+      <p class="form-error" role="alert" hidden></p>
+      <div class="form-actions">
+        <button type="button" class="quiet" data-close>Annuler</button>
+        <button type="submit" class="primary">Créer le client</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialog-opportunity">
+    <form method="dialog" data-form="opportunity">
+      <h2>Ouvrir une opportunité</h2>
+      <label>Client <select name="customerId" required></select></label>
+      <label>Intitulé <input name="title" required maxlength="200"></label>
+      <label>Montant (MAD) <input name="amount" type="number" min="0.01" step="0.01" required></label>
+      <label>Commercial <input name="ownerName" required maxlength="120"></label>
+      <label>E-mail du commercial <input name="ownerEmail" type="email" required maxlength="254"></label>
+      <label>Clôture prévue <input name="expectedCloseDate" type="date"></label>
+      <p class="form-error" role="alert" hidden></p>
+      <div class="form-actions">
+        <button type="button" class="quiet" data-close>Annuler</button>
+        <button type="submit" class="primary">Ouvrir l'opportunité</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialog-move">
+    <form method="dialog" data-form="move">
+      <h2 id="move-title"></h2>
+      <p id="move-detail"></p>
+      <fieldset>
+        <legend>Prochaine étape</legend>
+        <div id="move-options" class="options"></div>
+      </fieldset>
+      <label>Commentaire (obligatoire si l'affaire est perdue) <input name="comment" maxlength="500"></label>
+      <p class="form-error" role="alert" hidden></p>
+      <div class="form-actions">
+        <button type="button" class="quiet" data-close>Annuler</button>
+        <button type="submit" class="primary">Changer d'étape</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
