@@ -23,6 +23,7 @@
 \usepackage{array}
 \usepackage{tabularx}
 \usepackage{graphicx}
+\usepackage{amsmath}
 \usepackage{listings}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta, positioning, fit}
@@ -128,7 +129,7 @@ Ligne CRM~: une plateforme de gestion de la relation client cloud native\\[0.6\b
 \end{center}
 \end{titlepage}
 
-\tableofcontents
+{\setlength{\parskip}{0pt}\tableofcontents}
 \listoffigures
 \listoftables
 \clearpage
@@ -156,6 +157,18 @@ L'objectif est de construire un CRM complet et de couvrir toute la chaîne~:
 conception, conteneurs, orchestration, communication entre services, passage
 à l'échelle, déploiement progressif et supervision. L'ensemble s'installe sur
 un seul PC avec une seule commande.
+
+\section{Démarche et Apport Personnel}
+
+Le code initial des services m'a été fourni. Mon travail a porté sur
+l'\textbf{exploitation}~: faire fonctionner cet ensemble sur une vraie machine,
+comprendre ce qui bloque, corriger, mesurer et superviser. C'est ce qui sépare un
+code qui compile d'un service sur lequel on peut compter.
+
+J'ai avancé en quatre temps~: installer la plateforme, la tester dans des
+conditions difficiles, corriger les causes des pannes, puis tout réinstaller
+depuis zéro pour vérifier que le résultat se reproduit. Le
+chapitre~\ref{ch:exploitation} détaille ce travail.
 
 \section{Fonctionnalités}
 
@@ -371,17 +384,104 @@ Helm & Installe et met à jour l'ensemble à partir de fichiers de configuration
 \end{tabularx}
 \end{table}
 
-\section{Sécurité du Réseau}
+\section{Kubernetes en Pratique}
 
-La sécurité entre les services est gérée par Istio, sans modifier leur code~:
+Dans Kubernetes, un service ne tourne pas seul~: il tourne dans un \textbf{Pod},
+un groupe de conteneurs qui partagent le même réseau. Chaque Pod métier contient
+trois conteneurs (figure~\ref{fig:pod}). Les deux conteneurs ajoutés, appelés
+\textbf{sidecars}, prennent en charge le réseau et la messagerie. Le code de
+l'application reste donc simple.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.9cm]
+\node[box] (envoy) {Envoy\\\lbltxt{proxy réseau d'Istio}};
+\node[box, right=of envoy] (app) {Application\\\lbltxt{code métier}};
+\node[box, right=of app] (dapr) {Dapr\\\lbltxt{messagerie et cache}};
+\draw[arr, {Latex[length=2.5mm]}-{Latex[length=2.5mm]}] (envoy) -- (app);
+\draw[arr, {Latex[length=2.5mm]}-{Latex[length=2.5mm]}] (app) -- (dapr);
+\node[draw=darkgray, dashed, rounded corners, inner sep=10pt, fit=(envoy)(app)(dapr),
+  label={[font=\small\bfseries]above:Un Pod}] {};
+\end{tikzpicture}
+\caption{Les trois conteneurs d'un Pod métier.}
+\label{fig:pod}
+\end{figure}
+
+Le cluster compte un nœud de contrôle, qui prend les décisions, et deux nœuds de
+travail, sur lesquels les Pods sont répartis. Trois mécanismes le rendent robuste~:
+
+\begin{itemize}
+\item \textbf{Les sondes}~: Kubernetes interroge chaque service toutes les 5 à
+15~secondes. S'il n'est pas prêt, il ne reçoit pas de trafic. S'il ne répond plus,
+il est relancé. Les services Java ont jusqu'à 4~minutes pour démarrer, car la
+machine virtuelle Java est lente au lancement.
+\item \textbf{La mise à jour progressive}~: un nouveau Pod doit être prêt avant que
+l'ancien soit arrêté. L'ancien attend encore 5~secondes, le temps que le réseau
+cesse de lui envoyer des requêtes.
+\item \textbf{Les ressources}~: chaque conteneur annonce le processeur et la
+mémoire dont il a besoin, avec une limite à ne pas dépasser. Un service en
+difficulté ne peut donc pas étouffer les autres.
+\end{itemize}
+
+\section{Résister aux Pannes}
+
+Dans un système réparti, une panne partielle est normale~: un service peut être
+lent, un message peut arriver deux fois. L'architecture prévoit ces cas.
+
+\textbf{Pour les appels directs.} Quand \texttt{opportunity-service} interroge
+\texttt{customer-service}, Istio limite l'attente à 5~secondes et peut refaire
+jusqu'à 3~tentatives. Un Pod qui enchaîne 10~erreurs est écarté pendant
+30~secondes~: c'est le principe du \textbf{disjoncteur}. Si le service reste
+injoignable, l'affaire n'est pas créée et l'utilisateur reçoit une erreur claire.
+
+\textbf{Pour les événements.} Il fallait éviter un piège~: enregistrer la vente,
+puis tomber en panne avant de prévenir Kafka. La vente existerait, mais personne ne
+le saurait. Avec l'\textbf{outbox}, l'événement est écrit dans une table de la même
+base, au cours de la même transaction. Un relais lit cette table toutes les
+500~ms et publie ce qui attend.
+
+Cette méthode garantit une livraison \emph{au moins une fois}~: un message peut
+donc arriver en double. Les services qui le reçoivent doivent être
+\textbf{idempotents}, c'est-à-dire que traiter deux fois le même message ne change
+pas le résultat.
+
+\begin{table}[H]
+\centering
+\caption{Que se passe-t-il en cas de panne~?}
+\label{tab:pannes}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.6cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+\rowcolor{mainblue}
+\tblhead Situation & \tblhead Réaction du système \\
+\midrule
+Kafka est arrêté & Les événements attendent dans l'outbox et partent à son retour \\
+\rowcolor{rowalt} Un message arrive en double & Il est reconnu grâce à son identifiant ou à son numéro de version, puis ignoré \\
+L'envoi d'un e-mail échoue & 6~reprises, de plus en plus espacées \\
+\rowcolor{rowalt} Toutes les reprises échouent & Le message va dans une file à part, la file des messages morts. Il n'est pas perdu en silence \\
+Redis ne contient pas le client & Le service lit la base, puis garde le résultat 60~secondes \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Sécurité}
+
+La sécurité suit une règle~: \textbf{ne donner que les droits nécessaires}.
 
 \begin{itemize}
 \item \textbf{Chiffrement}~: les services communiquent en mTLS. Le trafic est
-chiffré et chaque côté prouve son identité.
-\item \textbf{Tout est refusé par défaut}~: seuls les échanges nécessaires sont
-ouverts, un par un.
-\item \textbf{Bases protégées}~: chaque base n'accepte que le service auquel
-elle appartient.
+chiffré et chaque côté prouve son identité avec un certificat. Un appel en clair
+est refusé.
+\item \textbf{Tout est fermé par défaut}~: seuls les échanges utiles sont ouverts,
+un par un. Le seul appel direct permis entre deux services est la lecture d'un
+client par \texttt{opportunity-service}.
+\item \textbf{Bases protégées}~: chaque base n'accepte que le service auquel elle
+appartient. La règle \og une base par service \fg{} est donc vérifiée par le
+réseau, pas seulement promise dans un document.
+\item \textbf{Conteneurs limités}~: ils ne tournent pas en administrateur et leur
+système de fichiers est en lecture seule.
+\item \textbf{Mots de passe}~: ils sont générés à l'installation et ne figurent
+jamais dans le dépôt.
 \end{itemize}
 
 % ════════════════════════════════════════════════════════════
@@ -417,9 +517,19 @@ Installation complète & Une seule commande, 9~minutes environ \\
 
 \section{Test de Charge}
 
-L'outil \textbf{k6} simule jusqu'à 120~utilisateurs pendant 8~minutes. Le trafic
-monte, reste stable, puis redescend (figure~\ref{fig:trafic}). Aucune requête n'a
-échoué.
+L'outil \textbf{k6} simule jusqu'à 120~utilisateurs pendant 8~minutes. Ils passent
+par la passerelle, comme de vrais utilisateurs, et consultent surtout des données~:
+listes de clients, fiches, affaires et indicateurs. Le trafic monte pendant
+3~minutes, reste stable pendant 4~minutes, puis redescend
+(figure~\ref{fig:trafic}).
+
+Le test a produit 199\,374~requêtes, soit environ 415~par seconde en moyenne, sans
+aucune erreur. Un second passage a donné un résultat très proche~:
+200\,074~requêtes, toujours sans erreur. La mesure est donc reproductible.
+
+Pour la vitesse, je retiens le \textbf{p95}, qui vaut ici 32~ms~: 95~\% des requêtes
+sont plus rapides que cette valeur. Une moyenne serait trompeuse, car elle cache les
+requêtes les plus lentes.
 
 \begin{figure}[H]
 \centering
@@ -430,12 +540,19 @@ monte, reste stable, puis redescend (figure~\ref{fig:trafic}). Aucune requête n
 
 \section{Passage à l'Échelle Automatique}
 
-Quand le processeur d'un service dépasse un seuil (60~\% de la valeur demandée
-pour les services Java, 70~\% pour les services Python), Kubernetes ajoute des copies de ce service, appelées \textbf{réplicas}.
-Pendant le test de charge, \texttt{customer-service} est passé de
-\textbf{1 à 5}~copies, \texttt{opportunity-service} de 1 à 4 et
-\texttt{analytics-service} de 1 à 3. Les copies en trop sont retirées après le
-test (figure~\ref{fig:autoscaling}).
+Une copie d'un service s'appelle un \textbf{réplica}. Kubernetes ajuste leur nombre
+avec un \textbf{HPA} (\emph{Horizontal Pod Autoscaler}), qui suit la consommation de
+processeur. La cible est de 60~\% de la valeur demandée pour les services Java et de
+70~\% pour les services Python. Le calcul est simple~:
+\[
+\text{réplicas voulus} = \left\lceil \text{réplicas actuels} \times
+\frac{\text{consommation mesurée}}{\text{consommation cible}} \right\rceil
+\]
+Par exemple, un seul réplica à 150~\% pour une cible de 60~\% donne
+$1 \times 150 / 60 = 2{,}5$, donc 3~réplicas.
+
+La mesure porte sur le conteneur de l'application seul. Sans cette précaution, la
+consommation des sidecars fausserait la décision.
 
 \begin{figure}[H]
 \centering
@@ -446,12 +563,41 @@ vert~: \texttt{analytics-service}, bleu~: \texttt{notification-service}.}
 \label{fig:autoscaling}
 \end{figure}
 
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/cpu.png}
+\caption[Processeur consommé pendant le test de charge.]{Processeur consommé, en part
+du processeur demandé (Grafana). Mêmes couleurs que la figure~\ref{fig:autoscaling}.}
+\label{fig:cpu}
+\end{figure}
+
+\textbf{Lecture des courbes.} Quand la charge arrive, la consommation dépasse
+largement la cible (figure~\ref{fig:cpu}). \texttt{customer-service} passe alors de
+\textbf{1 à 5}~réplicas, \texttt{opportunity-service} de 1 à 4 et
+\texttt{analytics-service} de 1 à 3 (figure~\ref{fig:autoscaling}). Pour les deux
+services Java, la consommation redescend ensuite, car le travail est partagé.
+
+\texttt{analytics-service} raconte une autre histoire~: sa consommation continue de
+monter jusqu'à 240~\%, alors qu'il a déjà atteint son maximum de 3~réplicas. Le
+service a tenu, mais c'est lui qui limiterait la plateforme en premier. Avec plus de
+trafic, je commencerais par relever son maximum ou par optimiser ses calculs.
+
+Les règles sont volontairement différentes dans les deux sens. La montée est rapide,
+jusqu'à 2~Pods toutes les 30~secondes. La descente attend 90~secondes, puis retire
+un Pod à la fois, pour ne pas supprimer une copie dont on aurait besoin juste après.
+
 \section{Déploiement Progressif (Canary)}
 
 Une nouvelle version peut contenir une erreur. On ne lui envoie donc d'abord
 qu'une petite part du trafic, 10~\% par exemple. Si tout va bien, on augmente
 cette part, puis on valide la version~; sinon, on revient en arrière. Les deux
 opérations ont été testées \textbf{sans aucune requête en échec}.
+
+La répartition est faite par Istio, selon un pourcentage que l'on peut changer sans
+redémarrer les services. Avec 10~\% demandés, la version~2 a reçu 95~requêtes sur
+1\,000. L'écart est normal, car chaque requête est tirée au sort. Pendant les
+changements de version, 965~requêtes de contrôle ont été envoyées~: aucune n'a
+échoué.
 
 Ici, la version~2 ajoute une prévision à chaque affaire. L'application montre
 quelle version a répondu (figure~\ref{fig:canary-versions}), et Grafana mesure la
@@ -498,7 +644,7 @@ trafic sans erreur.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.5\textwidth]{figures/kiali.png}
+\includegraphics[width=0.38\textwidth]{figures/kiali.png}
 \caption{Le trafic entre la passerelle et les services (Kiali).}
 \label{fig:kiali}
 \end{figure}
@@ -513,21 +659,177 @@ sont traités ensuite, en arrière-plan.
 \label{fig:jaeger}
 \end{figure}
 
+Le vide au milieu de la figure n'est pas une lenteur de l'application. Il vient en
+grande partie du relais de l'outbox, qui passe toutes les 500~ms. C'est le prix de la
+fiabilité, et l'utilisateur ne le voit pas.
+
+% ════════════════════════════════════════════════════════════
+\chapter{Exploitation de la Plateforme}
+\label{ch:exploitation}
+% ════════════════════════════════════════════════════════════
+
+Exploiter une plateforme, c'est l'installer, la garder en état de marche, comprendre
+ses pannes et la faire évoluer sans gêner les utilisateurs. Ce chapitre présente mon
+apport dans ce projet.
+
+\section{Mise en Service}
+
+La commande \texttt{./crm.sh up} installe tout, dans un ordre précis, car chaque étape
+dépend de la précédente~:
+
+\begin{enumerate}
+\item \textbf{Le cluster}~: trois nœuds Kubernetes.
+\item \textbf{La plateforme}~: Istio, Dapr et les outils de supervision.
+\item \textbf{Les images}~: chaque service est construit et testé. Si un test échoue,
+l'installation s'arrête.
+\item \textbf{Les données}~: PostgreSQL, Kafka, RabbitMQ et Redis.
+\item \textbf{Les services}~: en dernier, car ils ont besoin de tout le reste.
+\end{enumerate}
+
+La première installation n'a pas fonctionné du premier coup. Après les corrections,
+j'ai supprimé le cluster et tout relancé~: l'installation est allée au bout
+\textbf{sans intervention, en 536~secondes}, soit environ 9~minutes. C'est cette
+dernière installation qui compte, car elle prouve que le résultat ne dépend pas d'un
+réglage fait à la main.
+
+Une fois la plateforme prête, l'état des Pods se vérifie d'un coup d'œil. La colonne
+\texttt{READY} indique 3~conteneurs actifs sur~3 pour chaque service métier~:
+
+\begin{lstlisting}
+NAME                                    READY   STATUS
+analytics-service-d8d788c68-hgx6x       3/3     Running
+customer-service-58dff9fc6c-d8p75       3/3     Running
+notification-service-7b679f9b49-zlrgm   3/3     Running
+opportunity-service-654488bb58-2f6gh    3/3     Running
+web-ui-667c9948cd-wbcjs                 2/2     Running
+\end{lstlisting}
+
+L'interface web n'a que 2~conteneurs, car elle n'utilise pas Dapr.
+
+\section{Pannes Rencontrées et Corrections}
+
+Le tableau~\ref{tab:incidents} résume les problèmes traités. Pour chacun, la correction
+a été faite \textbf{dans les fichiers du projet}, jamais directement dans le cluster.
+Une réparation faite à la main disparaît à la prochaine installation.
+
+\begin{table}[H]
+\centering
+\caption{Problèmes rencontrés pendant l'exploitation}
+\label{tab:incidents}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+\rowcolor{mainblue}
+\tblhead Symptôme & \tblhead Cause & \tblhead Correction \\
+\midrule
+Istio ne s'installe pas & L'ancien dépôt officiel est vide & Nouvelle adresse officielle dans les scripts \\
+\rowcolor{rowalt} Erreur 404 sur \texttt{localhost} & Istio complète ce nom en nom de service interne & Règle de routage acceptant tous les noms \\
+E-mails bloqués & La boîte de test interroge Internet avant de répondre & Recherche désactivée \\
+\rowcolor{rowalt} Le test de charge s'arrête & Trop de fichiers ouverts, à cause du suivi continu des journaux & Vérification régulière de l'état du test \\
+Installation interrompue & Limite de 10~minutes trop courte sur une connexion lente & Limite portée à 20~minutes \\
+\rowcolor{rowalt} Kiali ne redémarre pas sans réseau & Son image est retéléchargée à chaque démarrage & Utilisation de l'image déjà présente \\
+Panneau d'erreurs vide dans Grafana & Sans erreur, aucune donnée n'existe & Affichage de zéro \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection*{Un exemple de diagnostic~: les e-mails bloqués}
+
+Après une réinstallation, l'application marchait, mais les e-mails n'arrivaient plus.
+Rien n'avait changé dans le code. J'ai suivi le chemin du message~: l'événement était
+bien publié, la tâche bien créée, et c'est l'envoi final qui dépassait son délai.
+
+La cause était inattendue. Avant d'accepter un message, Mailpit cherchait sur Internet
+le nom de la machine qui l'envoyait. Or la connexion était instable ce jour-là. Un
+service local dépendait donc d'Internet sans que rien ne l'indique.
+
+Cette panne a aussi validé l'architecture. Les ventes ont continué à être enregistrées,
+et les 5~e-mails en échec ont été rangés dans la file des messages morts, comme prévu.
+Une panne d'e-mail n'a pas bloqué le CRM.
+
+\section{Vérifier la Sécurité}
+
+Une règle de sécurité non testée n'est qu'une intention. J'ai donc lancé un conteneur
+\og intrus \fg{}, placé hors du réseau protégé, et j'ai essayé d'entrer~:
+
+\begin{itemize}
+\item l'appel direct à \texttt{customer-service} est coupé immédiatement~;
+\item la base de données ne lui répond pas~;
+\item un service ne peut pas ouvrir la base d'un autre~;
+\item les adresses internes ne sont pas visibles depuis l'extérieur.
+\end{itemize}
+
+\section{Exploitation au Quotidien}
+
+\begin{table}[H]
+\centering
+\caption{Les gestes d'exploitation}
+\label{tab:gestes}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{5.4cm} l >{\raggedright\arraybackslash}X@{}}
+\toprule
+\rowcolor{mainblue}
+\tblhead Besoin & \tblhead Commande & \tblhead Ce qu'il faut regarder \\
+\midrule
+Voir l'état général & \texttt{status} & Tous les Pods en \texttt{Running} \\
+\rowcolor{rowalt} Vérifier que tout fonctionne & \texttt{demo} & Affaire gagnée et e-mails envoyés \\
+Tester la résistance & \texttt{load} & Erreurs, p95 et réplicas dans Grafana \\
+\rowcolor{rowalt} Essayer une nouvelle version & \texttt{canary 10} & Erreurs et vitesse des deux versions \\
+Valider cette version & \texttt{promote} & 100~\% du trafic sur la nouvelle version \\
+\rowcolor{rowalt} Revenir en arrière & \texttt{rollback} & 100~\% du trafic sur l'ancienne version \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Regarder des courbes toute la journée n'est pas réaliste. Quatre \textbf{alertes}
+surveillent donc la plateforme.
+
+\begin{table}[H]
+\centering
+\caption{Les quatre alertes}
+\label{tab:alertes}
+\small
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}X@{}}
+\toprule
+\rowcolor{mainblue}
+\tblhead Alerte & \tblhead Se déclenche quand \\
+\midrule
+Trop d'erreurs & Plus de 5~\% des requêtes d'un service échouent pendant 5~minutes \\
+\rowcolor{rowalt} Trop lent & Le p95 dépasse 1~seconde pendant 5~minutes \\
+Événements bloqués & Plus de 100~événements attendent dans l'outbox pendant 5~minutes \\
+\rowcolor{rowalt} Limite atteinte & Un service reste à son nombre maximal de réplicas pendant 10~minutes \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Face à un problème, je pars du plus général vers le plus précis. \textbf{Grafana}
+indique qu'il y a un problème et depuis quand. \textbf{Kiali} montre entre quels
+services il se trouve. \textbf{Jaeger} montre quelle étape est en cause. Enfin, les
+journaux du service donnent le message d'erreur exact.
+
+\section{Refonte de l'Interface}
+
+L'interface d'origine a été remplacée par celle présentée au chapitre~1. L'intérêt pour
+l'exploitation est que \textbf{seul \texttt{web-ui} a été modifié}. Les quatre autres
+services et leurs bases n'ont pas changé, car l'interface ne les utilise qu'à travers
+leurs API. C'est un avantage concret des microservices.
+
 % ════════════════════════════════════════════════════════════
 \chapter{Discussion}
 % ════════════════════════════════════════════════════════════
 
-\section{Difficultés Rencontrées}
+\section{Fallait-il des Microservices~?}
 
-\begin{itemize}
-\item \textbf{Installation d'Istio impossible}~: le dépôt officiel avait changé
-d'adresse. L'adresse a été corrigée dans les scripts.
-\item \textbf{Erreur 404 sur \texttt{localhost}}~: Istio prenait ce nom pour
-celui d'un service interne. La règle de routage a été corrigée.
-\item \textbf{E-mails bloqués quand Internet était instable}~: la boîte de test
-cherchait sur Internet le nom de chaque machine qui lui envoyait un message.
-Cette recherche a été désactivée.
-\end{itemize}
+Pour un petit CRM utilisé par quelques personnes, une seule application et une seule
+base suffiraient. Elles seraient plus simples à installer et à dépanner. Cette
+architecture a un coût~: une dizaine d'outils à comprendre, plus de mémoire, et des
+pannes qui peuvent venir du réseau autant que du code.
+
+Elle devient intéressante quand les services n'ont pas la même charge, quand plusieurs
+équipes travaillent en parallèle ou quand une panne locale ne doit pas tout arrêter.
+Le projet a montré ces trois avantages à petite échelle~: chaque service a reçu son
+propre nombre de réplicas, l'interface a été refaite seule, et la panne des e-mails n'a
+pas arrêté les ventes.
 
 \section{Limites et Améliorations}
 
@@ -549,21 +851,30 @@ Une seule copie de chaque base, sans sauvegarde & Ajouter la réplication et des
 \end{tabularx}
 \end{table}
 
+Les mesures ont aussi leurs limites. L'outil de test et la plateforme tournaient sur le
+même PC, et le test comportait presque uniquement des lectures. Les résultats montrent
+que les mécanismes fonctionnent, mais pas ce que donnerait la plateforme en production.
+
+La priorité serait l'authentification, car l'API est aujourd'hui ouverte à toute
+personne qui atteint la passerelle. Viendraient ensuite le HTTPS, puis la réplication
+des bases~: les services savent se multiplier, mais pas encore les données.
+
 % ════════════════════════════════════════════════════════════
 \chapter*{Conclusion}
 \addcontentsline{toc}{chapter}{Conclusion}
 \markright{Conclusion}
 % ════════════════════════════════════════════════════════════
 
-Ce projet a permis de construire et de tester un CRM cloud native complet. Les
-services communiquent par REST et par événements, s'adaptent à la charge, et une
-nouvelle version peut être déployée sans interruption. Le test de charge a traité près
-de 200\,000 requêtes sans erreur.
+Ce projet m'a permis de mettre en service et d'exploiter un CRM cloud native complet.
+La plateforme s'installe en une commande, a traité près de 200\,000~requêtes sans erreur
+et accepte une nouvelle version sans interruption.
 
-Le projet montre surtout l'intérêt de séparer les rôles~: Kubernetes gère les
-conteneurs, Istio le réseau et Dapr la messagerie. Le code des services reste
-ainsi concentré sur le métier. Les prochaines étapes seraient
-l'authentification, le HTTPS et la réplication des bases.
+J'en retiens trois idées. D'abord, \textbf{chaque outil a un rôle clair}~: Kubernetes
+gère les conteneurs, Istio le réseau et Dapr la messagerie. Ensuite, \textbf{les pannes
+viennent souvent de là où on ne les attend pas}~: une adresse qui change ou une recherche
+de nom sur Internet ont posé plus de problèmes que le code. Enfin, \textbf{on n'exploite
+bien que ce que l'on peut observer}. Sans les courbes et les traces, trouver ces causes
+aurait été beaucoup plus long.
 
 \section*{Annexe~: commandes de démonstration}
 \addcontentsline{toc}{section}{Annexe~: commandes de démonstration}
@@ -576,14 +887,7 @@ l'authentification, le HTTPS et la réplication des bases.
 ./crm.sh rollback    # revient à la version 1
 \end{lstlisting}
 
-La commande \texttt{./crm.sh up} procède en quatre étapes~:
-
-\begin{enumerate}
-\item création du cluster Kubernetes~;
-\item installation d'Istio, de Dapr et des outils de supervision~;
-\item construction des images des services, avec leurs tests unitaires~;
-\item déploiement des bases, de Kafka, de RabbitMQ, puis des services.
-\end{enumerate}
+La vidéo \texttt{demo.mp4}, jointe au rapport, montre ce scénario sur la plateforme réelle.
 
 Application~: \url{http://localhost:8080}\\
 Code source~: \url{https://github.com/chaimaelakremi/Service-AdministrationReseau}
